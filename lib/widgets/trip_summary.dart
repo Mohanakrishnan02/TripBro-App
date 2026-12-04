@@ -1,0 +1,143 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../core/theme.dart';
+import '../data/catalog.dart';
+import '../models/models.dart';
+import '../services/cost_sheet.dart';
+import '../services/deep_links.dart';
+import '../services/india_intel.dart';
+import 'common.dart';
+
+/// Full trip overview: itinerary, permits, cost sheet and Bro Share.
+class TripSummary extends StatelessWidget {
+  final TripPlan plan;
+  final ValueChanged<int>? onGroupSizeChanged;
+  const TripSummary({super.key, required this.plan, this.onGroupSizeChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final dest = Catalog.destinationByName(plan.to);
+    final cost = CostSheet.of(plan);
+    final df = DateFormat('d MMM');
+    final spots = dest?.spots.where((s) => plan.spotIds.contains(s.id)).toList() ?? [];
+    final stay = dest?.stays.where((s) => s.id == plan.stayId).firstOrNull;
+    final rental = dest?.rentals.where((r) => r.name == plan.rentalName).firstOrNull;
+    final trainNote = IndiaIntel.trainWindowNote(plan);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(plan.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
+            const SizedBox(height: 4),
+            Text('${df.format(plan.start)} – ${df.format(plan.end)} · ${plan.days} days · ${plan.mode.emoji} ${plan.mode.label}',
+                style: const TextStyle(color: Brand.muted)),
+            const SizedBox(height: 12),
+            _line(Icons.place_outlined, spots.isEmpty ? 'No spots selected' : spots.map((s) => s.name).join(' → ')),
+            _line(Icons.hotel_outlined, stay == null ? 'No stay selected' : '${stay.name} · ${rupees(stay.pricePerNight)}/night'),
+            _line(Icons.two_wheeler_outlined,
+                rental == null ? 'Public transport / autos' : '${rental.name} · ${rupees(rental.daily)}/day'),
+          ]),
+        ),
+        if (trainNote != null) ...[const SizedBox(height: 12), WarnBox(trainNote, icon: Icons.train_outlined, color: Brand.teal)],
+        if (dest != null && dest.permits.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          SectionCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Permits & gate rules', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+              const SizedBox(height: 8),
+              for (final p in dest.permits)
+                Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('• $p', style: const TextStyle(height: 1.35))),
+            ]),
+          ),
+        ],
+        const SizedBox(height: 12),
+        SectionCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Cost estimate', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+            const SizedBox(height: 8),
+            _cost('Transit (round trip)', cost.transit),
+            _cost('Stay', cost.stay),
+            _cost('Entry fees', cost.spots),
+            _cost('Food', cost.food),
+            _cost('Local rental', cost.rental),
+            const Divider(height: 24),
+            _cost('Total', cost.total, bold: true),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: Brand.coral.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(16)),
+              child: Row(children: [
+                const Text('🤝', style: TextStyle(fontSize: 24)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Bro Share', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+                    Text('${rupees(cost.perPerson)} per person · ${plan.groupSize} traveller(s)',
+                        style: const TextStyle(color: Brand.ink)),
+                  ]),
+                ),
+                if (onGroupSizeChanged != null) ...[
+                  IconButton(
+                    onPressed: plan.groupSize > 1 ? () => onGroupSizeChanged!(plan.groupSize - 1) : null,
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                  IconButton(
+                    onPressed: plan.groupSize < 20 ? () => onGroupSizeChanged!(plan.groupSize + 1) : null,
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                ],
+              ]),
+            ),
+            const SizedBox(height: 8),
+            const Text('Estimates only — confirm real prices on the booking site.',
+                style: TextStyle(color: Brand.mutedLight, fontSize: 12)),
+          ]),
+        ),
+      ],
+    );
+  }
+
+  Widget _line(IconData icon, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 18, color: Brand.teal),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text)),
+        ]),
+      );
+
+  Widget _cost(String label, int value, {bool bold = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(label, style: TextStyle(fontWeight: bold ? FontWeight.w900 : FontWeight.w500, color: Brand.ink)),
+          Text(rupees(value), style: TextStyle(fontWeight: bold ? FontWeight.w900 : FontWeight.w700, color: Brand.ink)),
+        ]),
+      );
+}
+
+/// Share / export actions for a confirmed trip.
+class TripActions extends StatelessWidget {
+  final TripPlan plan;
+  final VoidCallback onPdf;
+  const TripActions({super.key, required this.plan, required this.onPdf});
+
+  @override
+  Widget build(BuildContext context) {
+    final cost = CostSheet.of(plan);
+    final text = '🚌 ${plan.from} → ${plan.to} (${DateFormat('d MMM').format(plan.start)} – ${DateFormat('d MMM').format(plan.end)})\n'
+        'Total ~${rupees(cost.total)} · ${rupees(cost.perPerson)} per person for ${plan.groupSize}.\n'
+        'Planned with TripBro — Tickets, Stays & Trails, Sorted by Bro.';
+    return Column(children: [
+      FilledButton.icon(onPressed: onPdf, icon: const Icon(Icons.picture_as_pdf_outlined), label: const Text('Itinerary PDF — share')),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(
+        onPressed: () => DeepLinks.open(context, DeepLinks.whatsapp(text)),
+        icon: const Icon(Icons.chat_outlined),
+        label: const Text('Send Bro Share on WhatsApp'),
+      ),
+    ]);
+  }
+}
