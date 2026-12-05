@@ -5,6 +5,7 @@ import 'package:tripbro/models/models.dart';
 import 'package:tripbro/services/bro_bot.dart';
 import 'package:tripbro/services/cost_sheet.dart';
 import 'package:tripbro/services/itinerary.dart';
+import 'package:tripbro/services/deep_links.dart';
 import 'package:tripbro/services/whatsapp_sync.dart';
 import 'package:tripbro/widgets/common.dart';
 
@@ -144,6 +145,14 @@ void main() {
       openSeats: 2,
     );
     expect(WhatsAppSync.broShare(plan), contains('tripbro.app/join/MANALI'));
+  });
+
+  test('WhatsApp phone normalization handles IN numbers', () {
+    expect(DeepLinks.normalizeWhatsAppPhone('9876543210'), '919876543210');
+    expect(DeepLinks.normalizeWhatsAppPhone('+91 98765 43210'), '919876543210');
+    expect(DeepLinks.normalizeWhatsAppPhone('919876543210'), '919876543210');
+    expect(DeepLinks.normalizeWhatsAppPhone(''), isNull);
+    expect(DeepLinks.whatsapp('hi', phone: '9876543210').toString(), contains('wa.me/919876543210'));
   });
 
   test('flight estimates stay capped for long-haul international', () {

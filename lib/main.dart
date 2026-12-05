@@ -22,17 +22,15 @@ Future<void> main() async {
   await auth.init();
   final state = AppState();
   await state.init();
-  // Restore local signed-in flag if Firebase session is still active.
-  if (auth.isSignedIn && !state.profile.signedIn) {
-    final u = auth.user!;
-    final digits = (u.phoneNumber ?? '').replaceAll(RegExp(r'\D'), '');
-    await state.saveProfile(state.profile
-      ..uid = u.uid
-      ..name = u.displayName ?? state.profile.name
-      ..email = u.email ?? state.profile.email
-      ..phone = digits.length >= 10 ? digits.substring(digits.length - 10) : state.profile.phone
-      ..signedIn = true);
-  }
+  await _syncAuthSession(auth, state);
+
+  // Capture join links even before sign-in (Welcome / Auth screens).
+  final links = AppLinks();
+  try {
+    _consumeJoinUri(state, await links.getInitialLink());
+  } catch (_) {}
+  links.uriLinkStream.listen((uri) => _consumeJoinUri(state, uri));
+
   runApp(
     MultiProvider(
       providers: [
@@ -42,6 +40,23 @@ Future<void> main() async {
       child: const TripBroApp(),
     ),
   );
+}
+
+Future<void> _syncAuthSession(AuthService auth, AppState state) async {
+  if (auth.isSignedIn) {
+    final u = auth.user!;
+    final digits = (u.phoneNumber ?? '').replaceAll(RegExp(r'\D'), '');
+    final phone = digits.length >= 10 ? digits.substring(digits.length - 10) : state.profile.phone;
+    await state.saveProfile(state.profile
+      ..uid = u.uid
+      ..name = (u.displayName?.trim().isNotEmpty == true) ? u.displayName!.trim() : state.profile.name
+      ..email = (u.email?.trim().isNotEmpty == true) ? u.email!.trim() : state.profile.email
+      ..phone = phone.isNotEmpty ? phone : state.profile.phone
+      ..signedIn = true);
+  } else if (state.profile.signedIn) {
+    // Firebase session gone — clear local signed-in flag so gate shows Sign in.
+    await state.signOut();
+  }
 }
 
 void _consumeJoinUri(AppState state, Uri? uri) {
@@ -74,10 +89,26 @@ class _Gate extends StatefulWidget {
 
 class _GateState extends State<_Gate> {
   bool welcomed = false;
+  bool _listening = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_listening) return;
+    _listening = true;
+    final auth = context.read<AuthService>();
+    final app = context.read<AppState>();
+    auth.addListener(() {
+      if (!auth.isSignedIn && app.profile.signedIn) {
+        app.signOut();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    final auth = context.watch<AuthService>();
     if (!app.ready) {
       return const Scaffold(
         body: Center(
@@ -89,45 +120,36 @@ class _GateState extends State<_Gate> {
         ),
       );
     }
-    if (app.profile.signedIn) return const HomeShell();
+    final signedIn = auth.isSignedIn || app.profile.signedIn;
+    if (signedIn) return HomeShell(pendingJoin: app.pendingJoinCode != null);
     if (!welcomed) return WelcomeScreen(onContinue: () => setState(() => welcomed = true));
     return const SignInScreen();
   }
 }
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  final bool pendingJoin;
+  const HomeShell({super.key, this.pendingJoin = false});
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int tab = 0;
-  StreamSubscription<Uri>? _linkSub;
+  late int tab;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final app = context.read<AppState>();
-      final links = AppLinks();
-      links.getInitialLink().then((uri) {
-        _consumeJoinUri(app, uri);
-        if (app.pendingJoinCode != null && mounted) setState(() => tab = 1);
-      });
-      _linkSub = links.uriLinkStream.listen((uri) {
-        _consumeJoinUri(app, uri);
-        if (app.pendingJoinCode != null && mounted) setState(() => tab = 1);
-      });
-    });
+    tab = widget.pendingJoin ? 1 : 0;
   }
 
   @override
-  void dispose() {
-    _linkSub?.cancel();
-    super.dispose();
+  void didUpdateWidget(covariant HomeShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.pendingJoin && tab != 1) {
+      setState(() => tab = 1);
+    }
   }
 
   @override

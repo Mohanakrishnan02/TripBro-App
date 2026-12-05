@@ -144,16 +144,24 @@ class _SignInScreenState extends State<SignInScreen> {
     }
     final u = auth.user;
     final app = context.read<AppState>();
+    final existing = app.profile;
     final digits = (u?.phoneNumber ?? '').replaceAll(RegExp(r'\D'), '');
-    final localPhone = digits.length >= 10 ? digits.substring(digits.length - 10) : phone.text.trim();
+    final fromAuth = digits.length >= 10 ? digits.substring(digits.length - 10) : '';
+    final typedPhone = phone.text.trim();
+    final localPhone = fromAuth.isNotEmpty
+        ? fromAuth
+        : (typedPhone.isNotEmpty ? typedPhone : existing.phone);
+    final localEmail = (u?.email?.trim().isNotEmpty == true)
+        ? u!.email!.trim()
+        : (email.text.trim().isNotEmpty ? email.text.trim() : existing.email);
     try {
       await auth.updateDisplayName(name.text.trim());
     } catch (_) {}
-    await app.saveProfile(app.profile
-      ..uid = u?.uid ?? ''
+    await app.saveProfile(existing
+      ..uid = u?.uid ?? existing.uid
       ..name = name.text.trim()
       ..phone = localPhone
-      ..email = u?.email ?? email.text.trim()
+      ..email = localEmail
       ..emergencyName = eName.text.trim()
       ..emergencyPhone = ePhone.text.trim()
       ..signedIn = true);
@@ -184,8 +192,7 @@ class _SignInScreenState extends State<SignInScreen> {
             return;
           }
           await auth.verifyPhoneOtp(otp.text.trim());
-          _prefillFromFirebase();
-          setState(() => stage = 2);
+          await _afterAuthSuccess();
         }
       } else {
         final mail = email.text.trim();
@@ -202,8 +209,7 @@ class _SignInScreenState extends State<SignInScreen> {
         } else {
           await auth.signInWithEmail(email: mail, password: password.text);
         }
-        _prefillFromFirebase();
-        setState(() => stage = 2);
+        await _afterAuthSuccess();
       }
     } catch (e) {
       setState(() => error = describeAuthError(e));
@@ -212,12 +218,30 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
-  void _prefillFromFirebase() {
+  void _prefillProfileFields() {
+    final app = context.read<AppState>();
+    final p = app.profile;
     final u = auth.user;
-    if (u == null) return;
-    if ((u.displayName ?? '').isNotEmpty && name.text.isEmpty) {
-      name.text = u.displayName!;
+    if (name.text.isEmpty) {
+      name.text = (u?.displayName?.trim().isNotEmpty == true) ? u!.displayName!.trim() : p.name;
     }
+    if (eName.text.isEmpty) eName.text = p.emergencyName;
+    if (ePhone.text.isEmpty) ePhone.text = p.emergencyPhone;
+    if (phone.text.isEmpty && p.phone.isNotEmpty) phone.text = p.phone;
+  }
+
+  /// Returning users with a saved name skip the profile form.
+  Future<void> _afterAuthSuccess() async {
+    _prefillProfileFields();
+    final app = context.read<AppState>();
+    final u = auth.user;
+    final known = name.text.trim().isNotEmpty ||
+        (u != null && app.profile.uid == u.uid && app.profile.name.isNotEmpty);
+    if (known && name.text.trim().isNotEmpty) {
+      await _finishProfile();
+      return;
+    }
+    setState(() => stage = 2);
   }
 
   Future<void> _google() async {
@@ -227,8 +251,7 @@ class _SignInScreenState extends State<SignInScreen> {
     });
     try {
       await auth.signInWithGoogle();
-      _prefillFromFirebase();
-      setState(() => stage = 2);
+      await _afterAuthSuccess();
     } catch (e) {
       setState(() => error = describeAuthError(e));
     } finally {

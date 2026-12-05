@@ -90,7 +90,10 @@ class MeScreen extends StatelessWidget {
                 ? null
                 : () => DeepLinks.open(
                       context,
-                      DeepLinks.whatsapp('🆘 I need help. Please call me. (Sent from TripBro)', phone: '91${p.emergencyPhone}'),
+                      DeepLinks.whatsapp(
+                        '🆘 I need help. Please call me. (Sent from TripBro)',
+                        phone: p.emergencyPhone,
+                      ),
                     ),
           ),
         ),
@@ -139,7 +142,7 @@ class MeScreen extends StatelessWidget {
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.delete_forever, color: Brand.danger),
-              title: const Text('Delete account & data', style: TextStyle(color: Brand.danger)),
+              title: const Text('Clear local data & log out', style: TextStyle(color: Brand.danger)),
               onTap: () => _confirmDelete(context, app),
             ),
           ]),
@@ -159,11 +162,13 @@ class MeScreen extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Delete account & data?'),
-        content: const Text('This removes your profile and all saved trips from this device. This cannot be undone.'),
+        title: const Text('Clear local data & log out?'),
+        content: const Text(
+          'This removes your profile and saved trips from this phone and signs you out. Your Firebase login can still sign back in.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete', style: TextStyle(color: Brand.danger))),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Clear', style: TextStyle(color: Brand.danger))),
         ],
       ),
     );
@@ -177,6 +182,7 @@ class MeScreen extends StatelessWidget {
     final app = context.read<AppState>();
     final p = app.profile;
     final name = TextEditingController(text: p.name);
+    final phone = TextEditingController(text: p.phone);
     final eName = TextEditingController(text: p.emergencyName);
     final ePhone = TextEditingController(text: p.emergencyPhone);
     await showModalBottomSheet<void>(
@@ -187,6 +193,19 @@ class MeScreen extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(c).viewInsets.bottom + 16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, decoration: const InputDecoration(labelText: 'Your name')),
+          const SizedBox(height: 12),
+          if (p.email.isNotEmpty)
+            InputDecorator(
+              decoration: const InputDecoration(labelText: 'Email (from Firebase)'),
+              child: Text(p.email),
+            ),
+          if (p.email.isNotEmpty) const SizedBox(height: 12),
+          TextField(
+            controller: phone,
+            keyboardType: TextInputType.phone,
+            maxLength: 10,
+            decoration: const InputDecoration(labelText: 'Your mobile (optional)', prefixText: '+91 '),
+          ),
           const SizedBox(height: 12),
           TextField(controller: eName, decoration: const InputDecoration(labelText: 'SOS contact name')),
           const SizedBox(height: 12),
@@ -199,6 +218,7 @@ class MeScreen extends StatelessWidget {
           FilledButton(
             onPressed: () async {
               p.name = name.text.trim();
+              p.phone = phone.text.trim();
               p.emergencyName = eName.text.trim();
               p.emergencyPhone = ePhone.text.trim();
               await app.saveProfile(p);
@@ -210,6 +230,7 @@ class MeScreen extends StatelessWidget {
       ),
     );
     name.dispose();
+    phone.dispose();
     eName.dispose();
     ePhone.dispose();
   }

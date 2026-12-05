@@ -45,8 +45,22 @@ class DeepLinks {
 
   static Uri tel(String number) => Uri(scheme: 'tel', path: number);
 
+  /// Normalizes an Indian / E.164 mobile into digits for `wa.me` / `tel:`.
+  /// Returns null when the value is empty or not a plausible phone.
+  static String? normalizeWhatsAppPhone(String? raw) {
+    if (raw == null) return null;
+    var d = raw.replaceAll(RegExp(r'\D'), '');
+    if (d.isEmpty) return null;
+    if (d.startsWith('00')) d = d.substring(2);
+    if (d.length == 11 && d.startsWith('0')) d = d.substring(1);
+    if (d.length == 10) d = '91$d';
+    if (d.length < 10 || d.length > 15) return null;
+    return d;
+  }
+
   static Uri whatsapp(String text, {String? phone}) {
-    final p = phone == null ? '' : phone.replaceAll(RegExp(r'[^0-9]'), '');
+    final p = normalizeWhatsAppPhone(phone) ?? '';
+    // Empty phone opens the WhatsApp contact picker with pre-filled text.
     return Uri.parse('https://wa.me/$p?text=${Uri.encodeComponent(text)}');
   }
 

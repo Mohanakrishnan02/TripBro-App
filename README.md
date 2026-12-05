@@ -71,7 +71,7 @@ After auth, set your display name and optional SOS contact.
 
 **Stranger trips:** publish `https://tripbro.app/join/CODE` or `tripbro://join/CODE`, share it, others request a seat from Discover → Open trips.
 
-**BroBot AI + WhatsApp Sync:** floating BroBot chat (offline AI). Me → WhatsApp Sync sends Bro Share, day plans, join URLs and SOS from the same Hive data.
+**BroBot AI + WhatsApp Sync:** floating BroBot chat (offline AI). Me → WhatsApp Sync opens WhatsApp with Bro Share, day plans, join URLs and SOS from live Hive data (WhatsApp must be installed).
 
 ## Notes
 

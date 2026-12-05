@@ -7,6 +7,7 @@ import '../data/catalog.dart';
 import '../data/community.dart';
 import '../models/models.dart';
 import '../services/deep_links.dart';
+import '../services/whatsapp_sync.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
@@ -369,7 +370,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             onPressed: () => DeepLinks.open(
               context,
               DeepLinks.whatsapp(
-                'Hey ${b.name}! Saw you on TripBro Bro Circle heading to ${b.goingTo} (${b.windowLabel}). Want to compare plans?',
+                WhatsAppSync.buddyWave(
+                  buddyName: b.name,
+                  goingTo: b.goingTo,
+                  window: b.windowLabel,
+                ),
               ),
             ),
             child: const Text('Share invite'),
