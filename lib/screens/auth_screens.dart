@@ -145,6 +145,14 @@ class _SignInScreenState extends State<SignInScreen> {
       setState(() => error = 'Tell us your name');
       return;
     }
+    if (eName.text.trim().isEmpty) {
+      setState(() => error = 'Add your SOS contact name');
+      return;
+    }
+    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(ePhone.text.trim())) {
+      setState(() => error = 'Enter a valid 10-digit SOS mobile');
+      return;
+    }
     final u = auth.user;
     final snap = _pendingGoogle ?? auth.profileSnapshot;
     final app = context.read<AppState>();
@@ -171,6 +179,7 @@ class _SignInScreenState extends State<SignInScreen> {
       ..photoUrl = snap.photoUrl.isNotEmpty ? snap.photoUrl : existing.photoUrl
       ..emergencyName = eName.text.trim()
       ..emergencyPhone = ePhone.text.trim()
+      ..travelStyle = 'solo'
       ..signedIn = true);
   }
 
@@ -240,19 +249,26 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
-  /// Returning users with a saved name skip the profile form.
+  /// Prefill from Google/Firebase; Gate shows ProfileSetup if SOS still missing.
   Future<void> _afterAuthSuccess([AuthProfileSnapshot? snap]) async {
     _pendingGoogle = snap;
     _prefillProfileFields(snap);
     final app = context.read<AppState>();
-    final u = auth.user;
-    final known = name.text.trim().isNotEmpty ||
-        (u != null && app.profile.uid == u.uid && app.profile.name.isNotEmpty);
-    if (known && name.text.trim().isNotEmpty) {
-      await _finishProfile();
+    final s = snap ?? auth.profileSnapshot;
+    // Stash Google fields immediately (without marking complete).
+    await app.saveProfile(app.profile
+      ..uid = auth.user?.uid ?? app.profile.uid
+      ..name = s.name.isNotEmpty ? s.name : (name.text.trim().isNotEmpty ? name.text.trim() : app.profile.name)
+      ..email = s.email.isNotEmpty ? s.email : app.profile.email
+      ..photoUrl = s.photoUrl.isNotEmpty ? s.photoUrl : app.profile.photoUrl
+      ..phone = s.phone.isNotEmpty ? s.phone : app.profile.phone
+      ..signedIn = false);
+    // Only finish here if SOS already on file; otherwise Gate → ProfileSetupScreen.
+    if (app.profile.isComplete) {
+      await app.saveProfile(app.profile..signedIn = true);
       return;
     }
-    setState(() => stage = 2);
+    if (mounted) setState(() => stage = 2);
   }
 
   Future<void> _google() async {
@@ -263,6 +279,7 @@ class _SignInScreenState extends State<SignInScreen> {
     try {
       final snap = await auth.signInWithGoogle();
       await _afterAuthSuccess(snap);
+      // Gate routes to ProfileSetup when auth.isSignedIn && !isComplete.
     } catch (e) {
       setState(() => error = describeAuthError(e));
     } finally {
@@ -407,18 +424,20 @@ class _SignInScreenState extends State<SignInScreen> {
             ),
           ],
           if (stage == 2) ...[
-            const Text('Set up your profile', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
+            const Text('Finish your profile', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
+            const SizedBox(height: 4),
+            const Text('Name + SOS are required before you can use TripBro.', style: TextStyle(color: Brand.muted)),
             const SizedBox(height: 12),
-            TextField(controller: name, enabled: !busy, decoration: const InputDecoration(labelText: 'Your name')),
+            TextField(controller: name, enabled: !busy, decoration: const InputDecoration(labelText: 'Your name *')),
             const SizedBox(height: 12),
-            TextField(controller: eName, enabled: !busy, decoration: const InputDecoration(labelText: 'SOS contact name (optional)')),
+            TextField(controller: eName, enabled: !busy, decoration: const InputDecoration(labelText: 'SOS contact name *')),
             const SizedBox(height: 12),
             TextField(
               controller: ePhone,
               keyboardType: TextInputType.phone,
               maxLength: 10,
               enabled: !busy,
-              decoration: const InputDecoration(labelText: 'SOS contact mobile (optional)', prefixText: '+91 '),
+              decoration: const InputDecoration(labelText: 'SOS contact mobile *', prefixText: '+91 '),
             ),
           ],
           if (error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(error!, style: const TextStyle(color: Brand.danger))),

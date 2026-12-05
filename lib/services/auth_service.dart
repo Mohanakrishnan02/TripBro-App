@@ -155,16 +155,24 @@ class AuthService extends ChangeNotifier {
       phone: profileSnapshot.phone,
     );
 
-    // Persist Google display name onto Firebase profile when missing.
-    if ((user?.displayName == null || user!.displayName!.trim().isEmpty) && snap.name.isNotEmpty) {
-      try {
+    // Persist Google name/photo onto Firebase when missing.
+    try {
+      if ((user?.displayName == null || user!.displayName!.trim().isEmpty) && snap.name.isNotEmpty) {
         await user!.updateDisplayName(snap.name);
-        await user!.reload();
-        user = FirebaseAuth.instance.currentUser;
-      } catch (_) {}
-    }
+      }
+      if ((user?.photoURL == null || user!.photoURL!.trim().isEmpty) && snap.photoUrl.isNotEmpty) {
+        await user!.updatePhotoURL(snap.photoUrl);
+      }
+      await user?.reload();
+      user = FirebaseAuth.instance.currentUser;
+    } catch (_) {}
     notifyListeners();
-    return snap;
+    return AuthProfileSnapshot(
+      name: snap.name.isNotEmpty ? snap.name : (user?.displayName?.trim() ?? ''),
+      email: snap.email.isNotEmpty ? snap.email : (user?.email?.trim() ?? ''),
+      photoUrl: snap.photoUrl.isNotEmpty ? snap.photoUrl : (user?.photoURL?.trim() ?? ''),
+      phone: profileSnapshot.phone,
+    );
   }
 
   Future<void> updateDisplayName(String name) async {
@@ -223,14 +231,20 @@ String describeAuthError(Object error) {
       'weak-password' => 'Choose a stronger password (at least 6 characters).',
       'too-many-requests' => 'Too many attempts. Please try again later.',
       'network-request-failed' => 'No internet connection. Check your network and try again.',
-      'operation-not-allowed' => 'This sign-in method is switched off in Firebase Console.',
+      'operation-not-allowed' =>
+          'Phone OTP is not enabled. Firebase Console → Authentication → Sign-in method → enable Phone. Or use Google / Email for now.',
       'invalid-verification-code' => 'Wrong OTP. Check the SMS and try again.',
       'invalid-phone-number' => 'Enter a valid phone number with country code.',
       'session-expired' || 'code-expired' => 'OTP expired. Request a new one.',
-      'missing-client-identifier' => 'Phone auth needs a SHA-1 fingerprint on this Android app in Firebase.',
-      'quota-exceeded' => 'SMS quota exceeded for today. Try email sign-in, or retry tomorrow.',
+      'missing-client-identifier' || 'missing-app-credential' =>
+          'Phone OTP needs this app’s SHA-1 in Firebase (Project settings → Your apps → Add fingerprint). Use Google sign-in until then.',
+      'quota-exceeded' => 'SMS quota exceeded for today. Try Google or email sign-in, or retry tomorrow.',
       'user-disabled' => 'This account has been disabled.',
-      _ => error.message ?? 'Authentication failed.',
+      'app-not-authorized' =>
+          'This Android build is not authorized for Phone OTP. Add the debug/release SHA-1 in Firebase, or use Google sign-in.',
+      _ => error.message?.contains('PHONE') == true || (error.message?.toLowerCase().contains('not enabled') ?? false)
+          ? 'Phone OTP is not enabled in Firebase Console (Authentication → Sign-in method → Phone). Use Google or Email instead.'
+          : (error.message ?? 'Authentication failed.'),
     };
     return text;
   }

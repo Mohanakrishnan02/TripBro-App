@@ -190,6 +190,18 @@ class Destination {
   /// Cover image for Discover / Place cards (network, Play-ready placeholders).
   String get coverImageUrl => 'https://picsum.photos/seed/tripbro-${city.name.hashCode.abs()}/900/560';
 
+  /// Compact gallery for Discover cards (cover + spot seeds).
+  List<String> get galleryUrls {
+    final urls = <String>[coverImageUrl];
+    for (var i = 0; i < spots.length && urls.length < 4; i++) {
+      urls.add('https://picsum.photos/seed/tripbro-spot-${spots[i].id.hashCode.abs()}/640/400');
+    }
+    while (urls.length < 3) {
+      urls.add('https://picsum.photos/seed/tripbro-extra-${city.name.hashCode.abs()}-${urls.length}/640/400');
+    }
+    return urls;
+  }
+
   /// Suggested trip length from spot count (budget backpacker pace).
   int get suggestedDays {
     final n = spots.length;
@@ -396,6 +408,14 @@ class UserProfile {
     this.openToBuddies = true,
     this.homeCity = '',
   }) : interests = interests ?? [];
+
+  /// Full fetch before home: name + SOS contact required.
+  bool get isComplete {
+    final digits = emergencyPhone.replaceAll(RegExp(r'\D'), '');
+    return name.trim().isNotEmpty &&
+        emergencyName.trim().isNotEmpty &&
+        digits.length >= 10;
+  }
 
   Map<String, dynamic> toJson() => {
         'uid': uid,

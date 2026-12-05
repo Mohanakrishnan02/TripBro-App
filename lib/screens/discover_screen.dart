@@ -34,9 +34,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   @override
   void initState() {
     super.initState();
+    locating = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _applyPendingJoin();
-      _locate();
+      _locate(); // auto on open — no tap required
     });
   }
 
@@ -220,24 +221,30 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       openToAll: openToAll,
     );
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
       children: [
         const Text('Budget escapes near you', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
         const SizedBox(height: 4),
         Text(
-          openToAll
-              ? 'Any city → any destination — days & ₹/person for solo / budget trips.'
-              : 'From $startName · famous spots with days & ₹/person for budget solos.',
+          locating
+              ? 'Detecting your location…'
+              : openToAll
+                  ? 'Any city → any destination — days & ₹/person for solo / budget trips.'
+                  : 'From $startName · photos, days & ₹/person for budget solos.',
           style: const TextStyle(color: Brand.muted),
         ),
+        if (locating) ...[
+          const SizedBox(height: 10),
+          const LinearProgressIndicator(minHeight: 3, color: Brand.coral),
+        ],
         if (locationHint != null) ...[
           const SizedBox(height: 8),
           WarnBox(locationHint!, icon: Icons.location_off_outlined, color: Brand.teal),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         for (final d in list) ...[
           _placeCard(app, d, from: startName),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
         ],
       ],
     );
@@ -248,47 +255,58 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       Catalog.cityByName(from) ?? Catalog.origins.first,
       d.city,
     );
+    final gallery = d.galleryUrls;
     return SectionCard(
       padding: EdgeInsets.zero,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          child: AspectRatio(
-            aspectRatio: 16 / 9,
-            child: Image.network(
-              d.coverImageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                color: Brand.sand,
-                alignment: Alignment.center,
-                child: Text(d.scope.emoji, style: const TextStyle(fontSize: 40)),
+        SizedBox(
+          height: 108,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+            itemCount: gallery.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (_, i) => ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                gallery[i],
+                width: 148,
+                height: 98,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  width: 148,
+                  height: 98,
+                  color: Brand.sand,
+                  alignment: Alignment.center,
+                  child: Text(d.scope.emoji, style: const TextStyle(fontSize: 28)),
+                ),
+                loadingBuilder: (context, child, progress) {
+                  if (progress == null) return child;
+                  return Container(width: 148, height: 98, color: Brand.sand);
+                },
               ),
-              loadingBuilder: (context, child, progress) {
-                if (progress == null) return child;
-                return Container(color: Brand.sand, alignment: Alignment.center, child: const CircularProgressIndicator(strokeWidth: 2));
-              },
             ),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Brand.ink))),
+              Expanded(child: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Brand.ink))),
               Pill(d.scope.emoji, color: Brand.ink),
             ]),
-            Text(d.tagline, style: const TextStyle(color: Brand.muted)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 6, runSpacing: 6, children: [
+            Text(d.tagline, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Brand.muted, fontSize: 13)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 4, children: [
               Pill('${d.suggestedDays} days', color: Brand.teal),
               Pill('~${rupees(d.approxBudgetPerPerson)}/person', color: Brand.coral),
-              Pill('${km.round()} km from $from'),
-              Pill(d.bestSeason),
+              Pill('${km.round()} km'),
             ]),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Row(children: [
               Expanded(
                 child: FilledButton(
+                  style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
                   onPressed: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -315,6 +333,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               ),
               const SizedBox(width: 8),
               OutlinedButton(
+                style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
                 onPressed: () => DeepLinks.open(context, DeepLinks.mapsSearch('${d.name} tourist places')),
                 child: const Text('Map'),
               ),

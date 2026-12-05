@@ -25,9 +25,15 @@ class LocationService {
   static Future<City?> nearestCity() async {
     final err = await ensurePermission();
     if (err != null) return null;
-    final pos = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+
+    Position? pos = await Geolocator.getLastKnownPosition();
+    pos ??= await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.medium,
+        timeLimit: Duration(seconds: 12),
+      ),
     );
+
     final here = City('Here', '', pos.latitude, pos.longitude);
     final pool = <City>[...Catalog.origins, ...Catalog.destinations.map((d) => d.city)];
     City? best;

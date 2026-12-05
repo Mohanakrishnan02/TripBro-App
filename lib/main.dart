@@ -10,11 +10,13 @@ import 'screens/bro_bot_screen.dart';
 import 'screens/discover_screen.dart';
 import 'screens/me_screen.dart';
 import 'screens/plan_screen.dart';
+import 'screens/profile_setup_screen.dart';
 import 'screens/trips_screen.dart';
 import 'services/auth_service.dart';
 import 'services/deep_links.dart';
-import 'state/app_state.dart';
+import 'services/location_service.dart';
 import 'services/update_service.dart';
+import 'state/app_state.dart';
 import 'widgets/bro_bot_mark.dart';
 import 'widgets/common.dart';
 import 'widgets/update_banner.dart';
@@ -27,7 +29,6 @@ Future<void> main() async {
   await state.init();
   await _syncAuthSession(auth, state);
 
-  // Capture join links even before sign-in (Welcome / Auth screens).
   final links = AppLinks();
   try {
     _consumeJoinUri(state, await links.getInitialLink());
@@ -45,19 +46,21 @@ Future<void> main() async {
   );
 }
 
+/// Merge Firebase/Google fields into Hive. Home only after profile.isComplete.
 Future<void> _syncAuthSession(AuthService auth, AppState state) async {
   if (auth.isSignedIn) {
     final snap = auth.profileSnapshot;
     final u = auth.user!;
-    await state.saveProfile(state.profile
+    final p = state.profile
       ..uid = u.uid
       ..name = snap.name.isNotEmpty ? snap.name : state.profile.name
       ..email = snap.email.isNotEmpty ? snap.email : state.profile.email
       ..photoUrl = snap.photoUrl.isNotEmpty ? snap.photoUrl : state.profile.photoUrl
-      ..phone = snap.phone.isNotEmpty ? snap.phone : state.profile.phone
-      ..signedIn = true);
+      ..phone = snap.phone.isNotEmpty ? snap.phone : state.profile.phone;
+    // Only mark signed-in for the gate when SOS + name are complete.
+    p.signedIn = p.isComplete;
+    await state.saveProfile(p);
   } else if (state.profile.signedIn) {
-    // Firebase session gone — clear local signed-in flag so gate shows Sign in.
     await state.signOut();
   }
 }
@@ -82,7 +85,7 @@ class TripBroApp extends StatelessWidget {
       );
 }
 
-/// Welcome → Sign in → Home (Plan · Discover · Trips · Me).
+/// Welcome → Sign in → Profile (name+SOS) → Home.
 class _Gate extends StatefulWidget {
   const _Gate();
 
@@ -123,8 +126,16 @@ class _GateState extends State<_Gate> {
         ),
       );
     }
-    final signedIn = auth.isSignedIn || app.profile.signedIn;
-    if (signedIn) return HomeShell(pendingJoin: app.pendingJoinCode != null);
+
+    // Firebase session but incomplete profile → collect Google fields + SOS.
+    if (auth.isSignedIn && !app.profile.isComplete) {
+      return const ProfileSetupScreen();
+    }
+
+    if (auth.isSignedIn && app.profile.isComplete) {
+      return HomeShell(pendingJoin: app.pendingJoinCode != null);
+    }
+
     if (!welcomed) return WelcomeScreen(onContinue: () => setState(() => welcomed = true));
     return const SignInScreen();
   }
@@ -147,16 +158,30 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     tab = widget.pendingJoin ? 1 : 0;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdateQuietly());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkUpdateQuietly();
+      _bootstrapLocation();
+    });
+  }
+
+  Future<void> _bootstrapLocation() async {
+    final city = await LocationService.nearestCity();
+    if (!mounted || city == null) return;
+    final app = context.read<AppState>();
+    if (app.profile.homeCity != city.name) {
+      await app.saveProfile(app.profile..homeCity = city.name);
+    }
   }
 
   Future<void> _checkUpdateQuietly() async {
     final result = await UpdateService.check();
-    if (!mounted || !result.hasUpdate) return;
-    setState(() {
-      _update = result;
-      _bannerDismissed = false;
-    });
+    if (!mounted) return;
+    if (result.hasUpdate) {
+      setState(() {
+        _update = result;
+        _bannerDismissed = false;
+      });
+    }
   }
 
   @override
