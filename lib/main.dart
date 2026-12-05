@@ -201,7 +201,7 @@ class _HomeShellState extends State<HomeShell> {
           UpdateBanner(
             result: _update!,
             onDismiss: () => setState(() => _bannerDismissed = true),
-            onUpdate: () => UpdateService.openLatest(apkUrl: _update!.apkUrl),
+            onUpdate: () => startInAppUpdate(context, _update!),
           ),
         Expanded(
           child: IndexedStack(index: tab, children: [

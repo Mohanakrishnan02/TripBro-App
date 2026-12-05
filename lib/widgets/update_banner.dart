@@ -35,7 +35,7 @@ class UpdateBanner extends StatelessWidget {
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
                 ),
                 Text(
-                  'You have v${result.current}. Tap Update to download.',
+                  'You have v${result.current}. Tap Update — downloads inside TripBro.',
                   style: const TextStyle(color: Colors.white70, fontSize: 12),
                 ),
               ]),
@@ -58,6 +58,73 @@ class UpdateBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Download APK in-app with progress, then open the system installer.
+Future<void> startInAppUpdate(BuildContext context, UpdateCheckResult result) async {
+  final url = result.apkUrl;
+  if (url == null || url.isEmpty) {
+    await UpdateService.openLatest();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No direct APK link — opened Releases page.')),
+      );
+    }
+    return;
+  }
+
+  final progress = ValueNotifier<double>(0);
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        title: const Text('Updating TripBro'),
+        content: ValueListenableBuilder<double>(
+          valueListenable: progress,
+          builder: (_, p, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(p < 1 ? 'Downloading v${result.latest}…' : 'Opening installer…'),
+              const SizedBox(height: 14),
+              LinearProgressIndicator(value: p <= 0 ? null : p, color: Brand.coral, minHeight: 6),
+              const SizedBox(height: 8),
+              Text('${(p * 100).clamp(0, 100).toStringAsFixed(0)}%', style: const TextStyle(color: Brand.muted)),
+              const SizedBox(height: 8),
+              const Text(
+                'Android will ask to install. Choose Update / Install — same TripBro app, not a new one.',
+                style: TextStyle(fontSize: 12, color: Brand.muted, height: 1.35),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  final install = await UpdateService.downloadAndInstall(
+    url,
+    onProgress: (p) => progress.value = p,
+  );
+
+  if (context.mounted) {
+    Navigator.of(context, rootNavigator: true).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(install.message),
+        duration: const Duration(seconds: 5),
+        action: install.ok
+            ? null
+            : SnackBarAction(
+                label: 'Browser',
+                onPressed: () => UpdateService.openLatest(apkUrl: url),
+              ),
+      ),
+    );
+  }
+  progress.dispose();
 }
 
 /// Always-visible result sheet from Me → Check for updates.
@@ -85,7 +152,7 @@ Future<void> showUpdateResultDialog(BuildContext context, UpdateCheckResult resu
           FilledButton(
             onPressed: () async {
               Navigator.pop(c);
-              await UpdateService.openLatest(apkUrl: result.apkUrl);
+              await startInAppUpdate(context, result);
             },
             child: const Text('Download & update'),
           )

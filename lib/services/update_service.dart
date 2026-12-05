@@ -1,10 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Checks GitHub Releases for a newer TripBro APK (sideload / pre-Play channel).
+/// Checks GitHub Releases and installs the APK in-place (same package update).
 class UpdateService {
   static const releasesApi = 'https://api.github.com/repos/Mohanakrishnan02/TripBro-App/releases/latest';
   static const releasesPage = 'https://github.com/Mohanakrishnan02/TripBro-App/releases/latest';
@@ -28,7 +31,6 @@ class UpdateService {
         return _fromApiJson(info, jsonDecode(res.body) as Map<String, dynamic>);
       }
 
-      // Fallback: public releases page (works when API rate-limits anonymous clients).
       final page = await http
           .get(Uri.parse(releasesPage), headers: {'User-Agent': 'TripBro-Android'})
           .timeout(const Duration(seconds: 15));
@@ -77,7 +79,7 @@ class UpdateService {
       apkUrl: apk,
       hasUpdate: hasUpdate,
       message: hasUpdate
-          ? 'TripBro $tag is ready. Tap Download to install over your current app.'
+          ? 'TripBro $tag is ready. TripBro will download and open the system installer — same app, updated in place.'
           : 'You are on the latest build (${info.version}+${info.buildNumber}).',
     );
   }
@@ -105,9 +107,78 @@ class UpdateService {
       apkUrl: apkMatch?.group(0),
       hasUpdate: hasUpdate,
       message: hasUpdate
-          ? 'TripBro $tag is ready. Tap Download to install over your current app.'
+          ? 'TripBro $tag is ready. TripBro will download and open the system installer — same app, updated in place.'
           : 'You are on the latest build (${info.version}+${info.buildNumber}).',
     );
+  }
+
+  /// Download APK inside the app, then open Android’s package installer (updates this install).
+  static Future<UpdateInstallResult> downloadAndInstall(
+    String apkUrl, {
+    void Function(double progress)? onProgress,
+  }) async {
+    if (!Platform.isAndroid) {
+      await openLatest(apkUrl: apkUrl);
+      return const UpdateInstallResult(ok: true, message: 'Opened download page.');
+    }
+
+    try {
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/TripBro-update.apk');
+      if (await file.exists()) {
+        try {
+          await file.delete();
+        } catch (_) {}
+      }
+
+      final client = http.Client();
+      try {
+        final req = http.Request('GET', Uri.parse(apkUrl));
+        req.headers['User-Agent'] = 'TripBro-Android';
+        final res = await client.send(req).timeout(const Duration(minutes: 3));
+        if (res.statusCode < 200 || res.statusCode >= 400) {
+          return UpdateInstallResult(ok: false, message: 'Download failed (HTTP ${res.statusCode}).');
+        }
+        final total = res.contentLength ?? 0;
+        var received = 0;
+        final sink = file.openWrite();
+        await for (final chunk in res.stream) {
+          sink.add(chunk);
+          received += chunk.length;
+          if (total > 0 && onProgress != null) {
+            onProgress((received / total).clamp(0.0, 1.0));
+          }
+        }
+        await sink.flush();
+        await sink.close();
+      } finally {
+        client.close();
+      }
+
+      if (!await file.exists() || await file.length() < 1000) {
+        return const UpdateInstallResult(ok: false, message: 'Download incomplete. Try again.');
+      }
+
+      onProgress?.call(1);
+      final opened = await OpenFilex.open(file.path, type: 'application/vnd.android.package-archive');
+      if (opened.type == ResultType.done) {
+        return const UpdateInstallResult(
+          ok: true,
+          message: 'Installer opened. Tap Install / Update to replace this TripBro build.',
+        );
+      }
+      if (opened.type == ResultType.noAppToOpen || opened.type == ResultType.permissionDenied) {
+        // Fall back to browser only if installer cannot start.
+        await openLatest(apkUrl: apkUrl);
+        return UpdateInstallResult(
+          ok: false,
+          message: 'Allow “Install unknown apps” for TripBro in Settings, then try Update again. (${opened.message})',
+        );
+      }
+      return UpdateInstallResult(ok: false, message: opened.message);
+    } catch (e) {
+      return UpdateInstallResult(ok: false, message: 'Update failed: $e');
+    }
   }
 
   static Future<void> openLatest({String? apkUrl}) async {
@@ -147,4 +218,10 @@ class UpdateCheckResult {
     required this.hasUpdate,
     required this.message,
   });
+}
+
+class UpdateInstallResult {
+  final bool ok;
+  final String message;
+  const UpdateInstallResult({required this.ok, required this.message});
 }
