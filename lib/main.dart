@@ -14,8 +14,10 @@ import 'screens/trips_screen.dart';
 import 'services/auth_service.dart';
 import 'services/deep_links.dart';
 import 'state/app_state.dart';
+import 'services/update_service.dart';
 import 'widgets/bro_bot_mark.dart';
 import 'widgets/common.dart';
+import 'widgets/update_banner.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -138,11 +140,23 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   late int tab;
+  UpdateCheckResult? _update;
+  bool _bannerDismissed = false;
 
   @override
   void initState() {
     super.initState();
     tab = widget.pendingJoin ? 1 : 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdateQuietly());
+  }
+
+  Future<void> _checkUpdateQuietly() async {
+    final result = await UpdateService.check();
+    if (!mounted || !result.hasUpdate) return;
+    setState(() {
+      _update = result;
+      _bannerDismissed = false;
+    });
   }
 
   @override
@@ -155,12 +169,23 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    final showBanner = _update != null && _update!.hasUpdate && !_bannerDismissed;
     return Scaffold(
-      body: IndexedStack(index: tab, children: [
-        PlanScreen(onConfirmed: () => setState(() => tab = 2)),
-        const DiscoverScreen(),
-        const TripsScreen(),
-        const MeScreen(),
+      body: Column(children: [
+        if (showBanner)
+          UpdateBanner(
+            result: _update!,
+            onDismiss: () => setState(() => _bannerDismissed = true),
+            onUpdate: () => UpdateService.openLatest(apkUrl: _update!.apkUrl),
+          ),
+        Expanded(
+          child: IndexedStack(index: tab, children: [
+            PlanScreen(onConfirmed: () => setState(() => tab = 2)),
+            const DiscoverScreen(),
+            const TripsScreen(),
+            const MeScreen(),
+          ]),
+        ),
       ]),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: FloatingActionButton.extended(

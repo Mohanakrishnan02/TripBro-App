@@ -6,10 +6,10 @@ import '../models/models.dart';
 import '../services/auth_service.dart';
 import '../services/deep_links.dart';
 import '../services/india_intel.dart';
-import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../widgets/bro_bot_mark.dart';
 import '../widgets/common.dart';
+import '../widgets/update_banner.dart';
 import 'bro_bot_screen.dart';
 import 'whatsapp_hub_screen.dart';
 
@@ -133,9 +133,10 @@ class MeScreen extends StatelessWidget {
             ),
             const Divider(height: 1),
             ListTile(
-              leading: const Icon(Icons.system_update_alt),
-              title: const Text('Check for updates'),
-              subtitle: const Text('Download the latest TripBro APK from GitHub Releases'),
+              leading: const Icon(Icons.system_update_alt, color: Brand.coral),
+              title: const Text('Check for updates', style: TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: const Text('Shows a popup with latest version · download APK'),
+              trailing: const Icon(Icons.refresh),
               onTap: () => _checkUpdates(context),
             ),
             const Divider(height: 1),
@@ -182,37 +183,9 @@ class MeScreen extends StatelessWidget {
   }
 
   Future<void> _checkUpdates(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.showSnackBar(const SnackBar(content: Text('Checking for updates…')));
-    final result = await UpdateService.check();
+    final result = await runUpdateCheckWithLoader(context);
     if (!context.mounted) return;
-    messenger.hideCurrentSnackBar();
-    await showDialog<void>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(result.hasUpdate ? 'Update available' : 'You’re up to date'),
-        content: Text('${result.message}\n\nInstalled: ${result.current}${result.hasUpdate ? '\nLatest: ${result.latest}' : ''}'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close')),
-          if (result.hasUpdate)
-            FilledButton(
-              onPressed: () async {
-                Navigator.pop(c);
-                await UpdateService.openLatest(apkUrl: result.apkUrl);
-              },
-              child: const Text('Download & update'),
-            )
-          else
-            TextButton(
-              onPressed: () async {
-                Navigator.pop(c);
-                await UpdateService.openLatest();
-              },
-              child: const Text('Open releases'),
-            ),
-        ],
-      ),
-    );
+    await showUpdateResultDialog(context, result);
   }
 
   Future<void> _confirmDelete(BuildContext context, AppState app) async {
