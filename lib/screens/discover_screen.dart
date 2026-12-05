@@ -222,12 +222,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Famous places near you', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+        const Text('Budget escapes near you', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
         const SizedBox(height: 4),
         Text(
           openToAll
-              ? 'Open to all — any starting city to any destination, with days & ₹/person.'
-              : 'From $startName · images, trip days and budget per person.',
+              ? 'Any city → any destination — days & ₹/person for solo / budget trips.'
+              : 'From $startName · famous spots with days & ₹/person for budget solos.',
           style: const TextStyle(color: Brand.muted),
         ),
         if (locationHint != null) ...[
@@ -333,9 +333,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Open to all · any → any', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+        const Text('Community trips · open to all', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
         const SizedBox(height: 4),
-        const Text('Join or publish a stranger trip from any starting city to any destination.',
+        const Text('Solo travellers joining seats on budget trips — any city → any destination. Meet in public; never send money to strangers.',
             style: TextStyle(color: Brand.muted)),
         const SizedBox(height: 12),
         SectionCard(
@@ -483,12 +483,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Bro Circle', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+        const Text('Bro Circle · solo community', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
         const SizedBox(height: 4),
         Text(
           preferred == null
-              ? 'Travellers going your way — wave hello or invite them on WhatsApp.'
-              : 'Showing buddies for $preferred first. Change the filter chips above to explore other cities.',
+              ? 'Budget & solo travellers going your way — wave hello or invite them on WhatsApp.'
+              : 'Buddies headed to $preferred first. Use filters above for other cities in your community.',
           style: const TextStyle(color: Brand.muted),
         ),
         const SizedBox(height: 8),

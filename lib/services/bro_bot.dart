@@ -44,7 +44,7 @@ class BroBot {
     final name = profile.name.isEmpty ? 'Bro' : profile.name.split(' ').first;
     final active = trips.where((t) => t.status != 'past').toList();
     if (active.isEmpty) {
-      return 'Hey $name 👋 I\'m BroBot. Ask me about budget trips, hostels, visas, Bro Impact, or stranger-trip join links. Plan a trip and I\'ll sync to it live.';
+      return 'Hey $name 👋 I\'m BroBot — for budget & solo travellers. Ask about cheap trips, hostels, Bro Circle buddies, Bro Impact, or open join links. Plan a trip and I\'ll sync live.';
     }
     final t = active.first;
     return 'Hey $name 👋 Synced to your ${t.title} trip (${t.days} days). Ask about cost, packing, buddies, WhatsApp share, or open seats.';

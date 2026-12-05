@@ -11,8 +11,8 @@ class Brand {
   static const border = Color(0xFFE2E8F0);
   static const danger = Color(0xFFDC2626);
 
-  static const eyebrow = 'BUDGET INDIA TRAVEL';
-  static const tagline = 'Tickets, Stays & Trails — Sorted by Bro.';
+  static const eyebrow = 'BUDGET · SOLO · COMMUNITY';
+  static const tagline = 'Budget trips for solos — plan cheap, meet your Bro Circle.';
 
   static List<BoxShadow> get softShadow => const [
         BoxShadow(color: Color(0x0F0F2744), blurRadius: 18, offset: Offset(0, 6)),

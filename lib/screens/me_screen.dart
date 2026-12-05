@@ -36,8 +36,13 @@ class MeScreen extends StatelessWidget {
                 Text(contact, style: const TextStyle(color: Brand.muted)),
                 if (p.email.isNotEmpty && p.phone.isNotEmpty)
                   Text('+91 ${p.phone}', style: const TextStyle(color: Brand.muted, fontSize: 12)),
-                if (p.homeCity.isNotEmpty)
-                  Text('Home · ${p.homeCity}', style: const TextStyle(color: Brand.teal, fontSize: 12, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Wrap(spacing: 6, runSpacing: 4, children: [
+                  const Pill('Budget trips', color: Brand.coral),
+                  Pill(p.travelStyle == 'solo' ? 'Solo traveller' : p.travelStyle, color: Brand.ink),
+                  if (p.openToBuddies) const Pill('Bro Circle', color: Brand.teal),
+                  if (p.homeCity.isNotEmpty) Pill(p.homeCity),
+                ]),
               ]),
             ),
             IconButton(onPressed: () => _editProfile(context), icon: const Icon(Icons.edit_outlined)),

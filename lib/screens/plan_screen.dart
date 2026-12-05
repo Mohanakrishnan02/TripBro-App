@@ -40,7 +40,7 @@ class _PlanScreenState extends State<PlanScreen> {
   final pnr = TextEditingController();
   String? draftId;
   int? budgetCap;
-  bool lookingForBuddies = false;
+  bool lookingForBuddies = true; // solo / community default
   String? volunteerGigId;
   StayType? stayTypeFilter;
   bool freeCancelOnly = false;
@@ -255,9 +255,10 @@ class _PlanScreenState extends State<PlanScreen> {
         : scopedDests.where((d) => d.approxBudgetPerPerson <= budgetCap!).toList();
     final toOptions = (budgetFiltered.isEmpty ? scopedDests : budgetFiltered).map((d) => d.name).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Plan by budget', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
+      const Text('Plan a budget trip', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
       const SizedBox(height: 4),
-      const Text('Set your spend first — TripBro keeps stays, food and spots inside that cap.', style: TextStyle(color: Brand.muted)),
+      const Text('For solo & budget backpackers — set spend first, then pick places that fit. Connect with Bro Circle when you’re ready.',
+          style: TextStyle(color: Brand.muted)),
       const SizedBox(height: 16),
       const Text('What’s your max per person?', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
       const SizedBox(height: 4),
@@ -375,16 +376,16 @@ class _PlanScreenState extends State<PlanScreen> {
       ]),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Find travel buddies for this trip', style: TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: const Text('Shows matching Bro Circle travellers on Discover'),
+        title: const Text('I’m solo — find travel buddies', style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: const Text('Match with Bro Circle travellers going the same way (Discover)'),
         value: lookingForBuddies,
         activeThumbColor: Brand.coral,
         onChanged: (v) => setState(() => lookingForBuddies = v),
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Open as stranger trip (share URL)', style: TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: const Text('Like JoinMyTrip / Worldoh — post a public join link so strangers can request a seat'),
+        title: const Text('Open to community (share join URL)', style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: const Text('Post an open seat so other budget / solo travellers can request to join safely'),
         value: openToStrangers,
         activeThumbColor: Brand.coral,
         onChanged: (v) => setState(() {

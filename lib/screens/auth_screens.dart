@@ -21,9 +21,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   int page = 0;
 
   static const cards = [
-    ('🇮🇳', 'India + international', 'Budget & solo trips across India and nearby countries — flights, hostels, caps.'),
-    ('🏡', 'Stays & Impact', 'Hostel filters, free cancel — or Bro Impact skill-for-stay like Volunteer Yatra.'),
-    ('🔗', 'Stranger trips', 'Publish a join URL, post it anywhere, and let new travellers request a seat safely.'),
+    ('💸', 'Budget-first planning', 'Set your spend first. Hostels, trains, food & local transit stay inside your cap.'),
+    ('🎒', 'Built for solo travellers', 'One-person trips by default — safety tips, female-safe stays, and clear Bro Share costs.'),
+    ('🤝', 'Find your community', 'Bro Circle buddies, open-to-all stranger trips, and Bro Impact skill-for-stay — connect before you go.'),
   ];
 
   @override
