@@ -369,7 +369,7 @@ class Catalog {
         FoodPick('Breakfast', 'Manakeesh / karak', 'Cafeterias', 150),
         FoodPick('Lunch', 'Biryani / shawarma', 'Deira', 250),
         FoodPick('Snacks', 'Kunafa', 'Dessert cafés', 180),
-        FoodPick('Dinner', 'Shared desert camp buffet', 'Safari operator', 0),
+        FoodPick('Dinner', 'Shared desert camp buffet', 'Safari operator', 800),
       ],
       rentals: [
         Rental('City car hire (licence required)', 'car', 4.2, 200, 3500),

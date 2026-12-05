@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +11,7 @@ import 'screens/discover_screen.dart';
 import 'screens/me_screen.dart';
 import 'screens/plan_screen.dart';
 import 'screens/trips_screen.dart';
+import 'services/deep_links.dart';
 import 'state/app_state.dart';
 import 'widgets/common.dart';
 
@@ -16,6 +20,14 @@ Future<void> main() async {
   final state = AppState();
   await state.init();
   runApp(ChangeNotifierProvider.value(value: state, child: const TripBroApp()));
+}
+
+void _consumeJoinUri(AppState state, Uri? uri) {
+  if (uri == null) return;
+  final code = DeepLinks.parseJoinCode(uri.toString()) ??
+      (uri.host == 'join' && uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null) ??
+      (uri.pathSegments.length >= 2 && uri.pathSegments.first == 'join' ? uri.pathSegments[1] : null);
+  if (code != null && code.isNotEmpty) state.setPendingJoinCode(code);
 }
 
 class TripBroApp extends StatelessWidget {
@@ -70,6 +82,31 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int tab = 0;
+  StreamSubscription<Uri>? _linkSub;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final app = context.read<AppState>();
+      final links = AppLinks();
+      links.getInitialLink().then((uri) {
+        _consumeJoinUri(app, uri);
+        if (app.pendingJoinCode != null && mounted) setState(() => tab = 1);
+      });
+      _linkSub = links.uriLinkStream.listen((uri) {
+        _consumeJoinUri(app, uri);
+        if (app.pendingJoinCode != null && mounted) setState(() => tab = 1);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _linkSub?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,6 +117,7 @@ class _HomeShellState extends State<HomeShell> {
         const TripsScreen(),
         const MeScreen(),
       ]),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BroBotScreen())),
         backgroundColor: Brand.ink,

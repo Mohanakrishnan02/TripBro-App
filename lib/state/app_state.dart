@@ -19,6 +19,7 @@ class AppState extends ChangeNotifier {
   Set<String> savedVolunteerIds = {};
   Set<String> wavedBuddyIds = {};
   Set<String> requestedJoinCodes = {};
+  String? pendingJoinCode; // from tripbro.app/join deep link
   bool ready = false;
 
   Future<void> init() async {
@@ -154,6 +155,16 @@ class AppState extends ChangeNotifier {
   Future<void> requestJoin(String code) async {
     requestedJoinCodes.add(code.toUpperCase());
     await _save();
+  }
+
+  void setPendingJoinCode(String? code) {
+    pendingJoinCode = code?.toUpperCase();
+    notifyListeners();
+  }
+
+  void clearPendingJoinCode() {
+    pendingJoinCode = null;
+    notifyListeners();
   }
 
   bool isStaySaved(String id) => savedStayIds.contains(id);

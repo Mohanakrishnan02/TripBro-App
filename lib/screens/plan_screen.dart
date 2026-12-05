@@ -153,9 +153,13 @@ class _PlanScreenState extends State<PlanScreen> {
 
   Future<void> confirm() async {
     final app = context.read<AppState>();
-    await app.upsertTrip(buildPlan(confirmed: true));
+    final plan = buildPlan(confirmed: true);
+    await app.upsertTrip(plan);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Trip confirmed and saved offline ✅')));
+    final msg = plan.openToStrangers && plan.shareUrl != null
+        ? 'Trip saved ✅ Share join URL: ${plan.shareUrl}'
+        : 'Trip confirmed and saved offline ✅';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 4)));
     widget.onConfirmed?.call();
     if (widget.resume != null) {
       if (Navigator.of(context).canPop()) Navigator.of(context).pop();
@@ -749,10 +753,10 @@ class TripDetailScreen extends StatelessWidget {
           },
         ),
       ]),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
         TripSummary(plan: trip, onGroupSizeChanged: (n) { trip.groupSize = n; app.upsertTrip(trip); }),
         const SizedBox(height: 16),
-        if (trip.confirmed)
+        if (trip.confirmed) ...[
           TripActions(
             plan: trip,
             onPdf: () async {
@@ -763,8 +767,22 @@ class TripDetailScreen extends StatelessWidget {
                 messenger.showSnackBar(SnackBar(content: Text('Could not create PDF: $e')));
               }
             },
-          )
-        else
+          ),
+          if (!trip.openToStrangers) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final published = await app.publishOpenTrip(trip, seats: 2);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Open trip live: ${published.shareUrl}')),
+                );
+              },
+              icon: const Icon(Icons.link),
+              label: const Text('Publish stranger-trip join URL'),
+            ),
+          ],
+        ] else
           FilledButton(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlanScreen(resume: trip))),
             child: const Text('Continue planning'),

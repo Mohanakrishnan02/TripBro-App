@@ -26,14 +26,35 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   final joinField = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _applyPendingJoin());
+  }
+
+  @override
   void dispose() {
     joinField.dispose();
     super.dispose();
   }
 
+  void _applyPendingJoin() {
+    final app = context.read<AppState>();
+    final code = app.pendingJoinCode;
+    if (code == null) return;
+    joinField.text = code;
+    setState(() => tab = 'open');
+    app.clearPendingJoinCode();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Join code $code loaded — tap Request a seat')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    if (app.pendingJoinCode != null && joinField.text != app.pendingJoinCode) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _applyPendingJoin());
+    }
     final destNames = Catalog.destinations.map((d) => d.name).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Discover')),

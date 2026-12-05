@@ -44,7 +44,8 @@ class CostSheet {
         oneWay = km * 1.4;
         break;
       case TravelMode.flight:
-        oneWay = max(2500, 2000 + km * 2.5);
+        // Cap long-haul estimates so international budget trips stay realistic.
+        oneWay = max(3500.0, min(28000.0, 2200 + km * 1.6));
         break;
       case TravelMode.selfDrive:
         // Fuel at ~14 km/l and Rs 105/l, plus ~Rs 0.5/km toll. One vehicle for everyone.

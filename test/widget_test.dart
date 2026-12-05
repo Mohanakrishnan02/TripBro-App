@@ -145,4 +145,21 @@ void main() {
     );
     expect(WhatsAppSync.broShare(plan), contains('tripbro.app/join/MANALI'));
   });
+
+  test('flight estimates stay capped for long-haul international', () {
+    final plan = TripPlan(
+      id: 'f',
+      from: 'Chennai',
+      to: 'Dubai',
+      start: DateTime(2027, 6, 1),
+      end: DateTime(2027, 6, 4),
+      mode: TravelMode.flight,
+      stayId: Catalog.destinationByName('Dubai')!.stays.first.id,
+      groupSize: 1,
+    );
+    final cost = CostSheet.of(plan);
+    expect(cost.transit, lessThanOrEqualTo(56000)); // 28k one-way × 2
+    expect(cost.transit, greaterThan(0));
+    expect(cost.food, greaterThan(0));
+  });
 }
