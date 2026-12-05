@@ -2,20 +2,48 @@
 
 **Tickets, Stays & Trails — Sorted by Bro.**
 
-Flutter app for planning domestic India trips offline: transit links (IRCTC / ConfirmTkt / redBus / flights), spots, stays, food, local rentals, permit alerts, day-wise itinerary, Bro Share cost split, and WhatsApp PDF share.
+Flutter app for Android **and** iPhone: transit links (IRCTC / ConfirmTkt / redBus / flights), spots, stays, food, local rentals, permit alerts, day-wise itinerary, Bro Share cost split, BroBot AI, WhatsApp Sync, and open-trip join links.
+
+## Download (phone testing)
+
+### Android (install APK now)
+
+1. Open this release on your phone: **[TripBro v1.0.1](https://github.com/Mohanakrishnan02/TripBro-App/releases/latest)**
+2. Download **`TripBro-v1.0.1.apk`**
+3. Allow install from browser / unknown sources when prompted
+4. Open TripBro → demo OTP is always **`123456`**
+
+### iPhone
+
+Apple does **not** allow installing a raw IPA from GitHub the way Android installs an APK. Options:
+
+| Path | How |
+| --- | --- |
+| **Xcode (device)** | Connect iPhone → open `ios/Runner.xcworkspace` → select your Team → Run |
+| **TestFlight** | Archive a signed IPA with an Apple Developer account, then invite testers |
+| **Quick check** | Use the same Flutter codebase on a Mac with full Xcode: `flutter run -d <iphone>` |
+
+This repo ships a full **`ios/`** project (deep links `tripbro://`, WhatsApp queries, associated domains for `tripbro.app`) so App Store / TestFlight builds are ready once signing is set up.
 
 ## Requirements
 
 - Flutter **3.50+** (Dart 3.14+)
-- Android SDK (for phone/emulator) or Chrome (for web)
+- Android SDK **or** full Xcode (for iPhone builds)
 
 ## Run
 
 ```bash
 flutter pub get
-flutter run                 # picks a connected device
+flutter run                 # Android / iOS device or emulator
 flutter run -d chrome       # web
 flutter test
+```
+
+### Release builds
+
+```bash
+flutter build apk --release          # Android → build/app/outputs/flutter-apk/app-release.apk
+flutter build ipa                    # iPhone (needs Xcode + Apple signing)
 ```
 
 ## Demo sign-in
@@ -29,31 +57,15 @@ flutter test
 | Tab | What you get |
 | --- | --- |
 | **Plan** | Details → Tickets → Spots → Stay → Food → Rentals → Summary (budget cap, hostel filters, Bro Impact) |
-| **Discover** | Bro Circle buddies · Bro Impact skill-for-stay · Wishlist |
+| **Discover** | Bro Circle buddies · Bro Impact skill-for-stay · Wishlist · Open trips |
 | **Trips** | Drafts / Upcoming / Past, resume drafts, PDF + WhatsApp share |
-| **Me** | Profile, emergency hub (112 / 139 / 1033 / 1363), language preference, wipe data |
+| **Me** | Profile, emergency hub (112 / 139 / 1033 / 1363), WhatsApp Sync, language, wipe data |
 
-Inspired by patterns from **Volunteer Yatra** (skill-for-stay), **Hostelbird** (hostel filters / vibes), **Travel Buddy** (companions), and **Airbnb / Booking.com** (wishlists, free cancel, budget).
+**Coverage:** pan-India plus international budget favourites (Kathmandu, Bangkok, Colombo, Dubai).
 
-**Coverage:** pan-India (Ooty, Goa, Pondicherry, Madurai, Munnar, Jaipur, Manali, Rishikesh, …) plus international budget favourites (Kathmandu, Bangkok, Colombo, Dubai).
+**Stranger trips:** publish `https://tripbro.app/join/CODE` or `tripbro://join/CODE`, share it, others request a seat from Discover → Open trips.
 
-**Stranger trips:** publish a `https://tripbro.app/join/CODE` URL from Plan, share it anywhere, and others request a seat from Discover → Open trips.
-
-**BroBot AI + WhatsApp Sync:** floating BroBot chat answers from your live trips/wishlist (offline AI). Me → WhatsApp Sync sends Bro Share, day plans, join URLs and SOS using the same Hive data.
-
-## Project layout
-
-```
-lib/
-  main.dart
-  core/theme.dart
-  data/catalog.dart
-  models/models.dart
-  screens/          # Plan, Trips, Me, auth
-  services/         # deep links, cost, PDF, itinerary, India intel
-  state/app_state.dart   # Hive offline store
-  widgets/
-```
+**BroBot AI + WhatsApp Sync:** floating BroBot chat (offline AI). Me → WhatsApp Sync sends Bro Share, day plans, join URLs and SOS from the same Hive data.
 
 ## Notes
 
