@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
+import '../services/auth_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
@@ -95,69 +96,172 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 }
 
-/// Phone OTP sign-in + profile setup.
-///
-/// DEMO MODE: real MSG91 OTP / Google sign-in need the TripBro API. Until then
-/// any 10-digit number works and the OTP is [demoOtp].
+/// Firebase phone OTP + email/password + Google, then profile setup.
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
-
-  static const demoOtp = '123456';
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
 }
 
 class _SignInScreenState extends State<SignInScreen> {
+  static const _tabPhone = 0;
+  static const _tabEmail = 1;
+
   final phone = TextEditingController();
   final otp = TextEditingController();
+  final email = TextEditingController();
+  final password = TextEditingController();
   final name = TextEditingController();
   final eName = TextEditingController();
   final ePhone = TextEditingController();
-  int stage = 0; // 0 phone, 1 otp, 2 profile
+
+  int method = _tabPhone;
+  int stage = 0; // phone: 0 number, 1 otp, 2 profile | email: 0 form, 2 profile
+  bool creatingAccount = false;
+  bool hidePassword = true;
+  bool busy = false;
   String? error;
 
   @override
   void dispose() {
     phone.dispose();
     otp.dispose();
+    email.dispose();
+    password.dispose();
     name.dispose();
     eName.dispose();
     ePhone.dispose();
     super.dispose();
   }
 
+  AuthService get auth => context.read<AuthService>();
+
+  Future<void> _finishProfile() async {
+    if (name.text.trim().isEmpty) {
+      setState(() => error = 'Tell us your name');
+      return;
+    }
+    final u = auth.user;
+    final app = context.read<AppState>();
+    final digits = (u?.phoneNumber ?? '').replaceAll(RegExp(r'\D'), '');
+    final localPhone = digits.length >= 10 ? digits.substring(digits.length - 10) : phone.text.trim();
+    try {
+      await auth.updateDisplayName(name.text.trim());
+    } catch (_) {}
+    await app.saveProfile(app.profile
+      ..uid = u?.uid ?? ''
+      ..name = name.text.trim()
+      ..phone = localPhone
+      ..email = u?.email ?? email.text.trim()
+      ..emergencyName = eName.text.trim()
+      ..emergencyPhone = ePhone.text.trim()
+      ..signedIn = true);
+  }
+
   Future<void> submit() async {
-    setState(() => error = null);
-    if (stage == 0) {
-      if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone.text.trim())) {
-        setState(() => error = 'Enter a valid 10-digit Indian mobile number');
+    setState(() {
+      error = null;
+      busy = true;
+    });
+    try {
+      if (stage == 2) {
+        await _finishProfile();
         return;
       }
-      setState(() => stage = 1);
-    } else if (stage == 1) {
-      if (otp.text.trim() != SignInScreen.demoOtp) {
-        setState(() => error = 'Wrong OTP (demo OTP is ${SignInScreen.demoOtp})');
-        return;
+
+      if (method == _tabPhone) {
+        if (stage == 0) {
+          if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone.text.trim())) {
+            setState(() => error = 'Enter a valid 10-digit Indian mobile number');
+            return;
+          }
+          await auth.sendPhoneOtp('+91${phone.text.trim()}');
+          setState(() => stage = 1);
+        } else if (stage == 1) {
+          if (otp.text.trim().length < 6) {
+            setState(() => error = 'Enter the 6-digit OTP from SMS');
+            return;
+          }
+          await auth.verifyPhoneOtp(otp.text.trim());
+          _prefillFromFirebase();
+          setState(() => stage = 2);
+        }
+      } else {
+        final mail = email.text.trim();
+        if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(mail)) {
+          setState(() => error = 'Enter a valid email address');
+          return;
+        }
+        if (password.text.length < 6) {
+          setState(() => error = 'Password must be at least 6 characters');
+          return;
+        }
+        if (creatingAccount) {
+          await auth.createAccountWithEmail(email: mail, password: password.text);
+        } else {
+          await auth.signInWithEmail(email: mail, password: password.text);
+        }
+        _prefillFromFirebase();
+        setState(() => stage = 2);
       }
+    } catch (e) {
+      setState(() => error = describeAuthError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  void _prefillFromFirebase() {
+    final u = auth.user;
+    if (u == null) return;
+    if ((u.displayName ?? '').isNotEmpty && name.text.isEmpty) {
+      name.text = u.displayName!;
+    }
+  }
+
+  Future<void> _google() async {
+    setState(() {
+      error = null;
+      busy = true;
+    });
+    try {
+      await auth.signInWithGoogle();
+      _prefillFromFirebase();
       setState(() => stage = 2);
-    } else {
-      if (name.text.trim().isEmpty) {
-        setState(() => error = 'Tell us your name');
-        return;
-      }
-      final app = context.read<AppState>();
-      await app.saveProfile(app.profile
-        ..name = name.text.trim()
-        ..phone = phone.text.trim()
-        ..emergencyName = eName.text.trim()
-        ..emergencyPhone = ePhone.text.trim()
-        ..signedIn = true);
+    } catch (e) {
+      setState(() => error = describeAuthError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _forgotPassword() async {
+    final mail = email.text.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(mail)) {
+      setState(() => error = 'Enter your email first, then tap Forgot password');
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await auth.sendPasswordReset(mail);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Password reset link sent to $mail')),
+      );
+    } catch (e) {
+      setState(() => error = describeAuthError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final authReady = context.watch<AuthService>().firebaseReady;
     return Scaffold(
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(24), children: [
@@ -167,37 +271,158 @@ class _SignInScreenState extends State<SignInScreen> {
           const Wordmark(size: 36, showEyebrow: true),
           const SizedBox(height: 4),
           const Text(Brand.tagline, style: TextStyle(color: Brand.muted)),
-          const SizedBox(height: 32),
-          if (stage == 0) ...[
-            const Text('Sign in with your mobile', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
+          const SizedBox(height: 24),
+          if (stage != 2) ...[
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: _tabPhone, label: Text('Phone OTP'), icon: Icon(Icons.sms_outlined)),
+                ButtonSegment(value: _tabEmail, label: Text('Email'), icon: Icon(Icons.email_outlined)),
+              ],
+              selected: {method},
+              onSelectionChanged: busy
+                  ? null
+                  : (s) => setState(() {
+                        method = s.first;
+                        stage = 0;
+                        error = null;
+                      }),
+            ),
+            const SizedBox(height: 20),
+          ],
+          if (stage == 0 && method == _tabPhone) ...[
+            const Text('Sign in with mobile', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
             const SizedBox(height: 12),
             TextField(
               controller: phone,
               keyboardType: TextInputType.phone,
               maxLength: 10,
+              enabled: !busy,
               decoration: const InputDecoration(labelText: 'Mobile number', prefixText: '+91 '),
             ),
           ],
-          if (stage == 1) ...[
+          if (stage == 1 && method == _tabPhone) ...[
             Text('Enter the OTP sent to +91 ${phone.text}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
             const SizedBox(height: 12),
-            TextField(controller: otp, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: '6-digit OTP')),
+            TextField(
+              controller: otp,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              enabled: !busy,
+              decoration: const InputDecoration(labelText: '6-digit OTP'),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      setState(() {
+                        busy = true;
+                        error = null;
+                      });
+                      try {
+                        await auth.sendPhoneOtp('+91${phone.text.trim()}');
+                      } catch (e) {
+                        setState(() => error = describeAuthError(e));
+                      } finally {
+                        if (mounted) setState(() => busy = false);
+                      }
+                    },
+              child: const Text('Resend OTP'),
+            ),
+          ],
+          if (stage == 0 && method == _tabEmail) ...[
+            Text(creatingAccount ? 'Create account' : 'Sign in with email',
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: email,
+              keyboardType: TextInputType.emailAddress,
+              enabled: !busy,
+              autofillHints: const [AutofillHints.email],
+              decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.email_outlined)),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: password,
+              obscureText: hidePassword,
+              enabled: !busy,
+              autofillHints: [creatingAccount ? AutofillHints.newPassword : AutofillHints.password],
+              decoration: InputDecoration(
+                labelText: 'Password',
+                prefixIcon: const Icon(Icons.lock_outline),
+                suffixIcon: IconButton(
+                  onPressed: () => setState(() => hidePassword = !hidePassword),
+                  icon: Icon(hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                ),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: busy ? null : _forgotPassword,
+                child: const Text('Forgot password?'),
+              ),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
+                        creatingAccount = !creatingAccount;
+                        error = null;
+                      }),
+              child: Text(creatingAccount ? 'Already have an account? Sign in' : 'New here? Create account'),
+            ),
           ],
           if (stage == 2) ...[
             const Text('Set up your profile', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
             const SizedBox(height: 12),
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'Your name')),
+            TextField(controller: name, enabled: !busy, decoration: const InputDecoration(labelText: 'Your name')),
             const SizedBox(height: 12),
-            TextField(controller: eName, decoration: const InputDecoration(labelText: 'SOS contact name (optional)')),
+            TextField(controller: eName, enabled: !busy, decoration: const InputDecoration(labelText: 'SOS contact name (optional)')),
             const SizedBox(height: 12),
-            TextField(controller: ePhone, keyboardType: TextInputType.phone, maxLength: 10, decoration: const InputDecoration(labelText: 'SOS contact mobile (optional)', prefixText: '+91 ')),
+            TextField(
+              controller: ePhone,
+              keyboardType: TextInputType.phone,
+              maxLength: 10,
+              enabled: !busy,
+              decoration: const InputDecoration(labelText: 'SOS contact mobile (optional)', prefixText: '+91 '),
+            ),
           ],
           if (error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(error!, style: const TextStyle(color: Brand.danger))),
           const SizedBox(height: 8),
-          FilledButton(onPressed: submit, child: Text(stage == 0 ? 'Send OTP' : stage == 1 ? 'Verify' : 'Start planning')),
+          FilledButton(
+            onPressed: busy ? null : submit,
+            child: busy
+                ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : Text(
+                    stage == 2
+                        ? 'Start planning'
+                        : method == _tabPhone
+                            ? (stage == 0 ? 'Send OTP' : 'Verify OTP')
+                            : (creatingAccount ? 'Create account' : 'Sign in'),
+                  ),
+          ),
+          if (stage != 2) ...[
+            const SizedBox(height: 16),
+            const Row(children: [
+              Expanded(child: Divider()),
+              Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('or', style: TextStyle(color: Brand.muted))),
+              Expanded(child: Divider()),
+            ]),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: busy || !authReady ? null : _google,
+              icon: const Icon(Icons.g_mobiledata, size: 28),
+              label: const Text('Continue with Google'),
+            ),
+          ],
           const SizedBox(height: 24),
-          const WarnBox('Demo mode: real SMS OTP, Google sign-in and email login switch on when the TripBro API is connected.',
-              icon: Icons.info_outline, color: Brand.teal),
+          WarnBox(
+            authReady
+                ? 'Secured by Firebase Auth — Phone OTP, Email & Google (project paisaday). SMS quota is limited on the free plan.'
+                : 'Firebase is still connecting. Check your network and rebuild if sign-in stays unavailable.',
+            icon: Icons.verified_user_outlined,
+            color: Brand.teal,
+          ),
         ]),
       ),
     );

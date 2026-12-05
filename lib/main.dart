@@ -11,15 +11,37 @@ import 'screens/discover_screen.dart';
 import 'screens/me_screen.dart';
 import 'screens/plan_screen.dart';
 import 'screens/trips_screen.dart';
+import 'services/auth_service.dart';
 import 'services/deep_links.dart';
 import 'state/app_state.dart';
 import 'widgets/common.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final auth = AuthService();
+  await auth.init();
   final state = AppState();
   await state.init();
-  runApp(ChangeNotifierProvider.value(value: state, child: const TripBroApp()));
+  // Restore local signed-in flag if Firebase session is still active.
+  if (auth.isSignedIn && !state.profile.signedIn) {
+    final u = auth.user!;
+    final digits = (u.phoneNumber ?? '').replaceAll(RegExp(r'\D'), '');
+    await state.saveProfile(state.profile
+      ..uid = u.uid
+      ..name = u.displayName ?? state.profile.name
+      ..email = u.email ?? state.profile.email
+      ..phone = digits.length >= 10 ? digits.substring(digits.length - 10) : state.profile.phone
+      ..signedIn = true);
+  }
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: auth),
+        ChangeNotifierProvider.value(value: state),
+      ],
+      child: const TripBroApp(),
+    ),
+  );
 }
 
 void _consumeJoinUri(AppState state, Uri? uri) {
@@ -120,8 +142,6 @@ class _HomeShellState extends State<HomeShell> {
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BroBotScreen())),
-        backgroundColor: Brand.ink,
-        foregroundColor: Colors.white,
         icon: const Icon(Icons.smart_toy_outlined),
         label: const Text('BroBot'),
       ),
@@ -129,8 +149,8 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'Plan'),
-          NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'Discover'),
+          NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: 'Plan'),
+          NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'Discover'),
           NavigationDestination(icon: Icon(Icons.luggage_outlined), selectedIcon: Icon(Icons.luggage), label: 'Trips'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Me'),
         ],

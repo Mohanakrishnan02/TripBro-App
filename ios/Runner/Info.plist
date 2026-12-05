@@ -34,6 +34,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>tripbro</string>
+				<string>com.googleusercontent.apps.261124756055-bne9g7h67rmqnkhvqdsd31430m035161</string>
 			</array>
 		</dict>
 	</array>
@@ -46,6 +47,7 @@
 		<string>tel</string>
 		<string>whatsapp</string>
 		<string>whatsapp-business</string>
+		<string>googlegmail</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>

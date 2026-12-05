@@ -340,8 +340,10 @@ class TripPlan {
 }
 
 class UserProfile {
+  String uid;
   String name;
   String phone;
+  String email;
   String emergencyName;
   String emergencyPhone;
   String language;
@@ -350,8 +352,10 @@ class UserProfile {
   List<String> interests;
   bool openToBuddies;
   UserProfile({
+    this.uid = '',
     this.name = '',
     this.phone = '',
+    this.email = '',
     this.emergencyName = '',
     this.emergencyPhone = '',
     this.language = 'English',
@@ -362,8 +366,10 @@ class UserProfile {
   }) : interests = interests ?? [];
 
   Map<String, dynamic> toJson() => {
+        'uid': uid,
         'name': name,
         'phone': phone,
+        'email': email,
         'emergencyName': emergencyName,
         'emergencyPhone': emergencyPhone,
         'language': language,
@@ -374,8 +380,10 @@ class UserProfile {
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
+        uid: (j['uid'] as String?) ?? '',
         name: (j['name'] as String?) ?? '',
         phone: (j['phone'] as String?) ?? '',
+        email: (j['email'] as String?) ?? '',
         emergencyName: (j['emergencyName'] as String?) ?? '',
         emergencyPhone: (j['emergencyPhone'] as String?) ?? '',
         language: (j['language'] as String?) ?? 'English',

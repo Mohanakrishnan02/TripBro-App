@@ -46,11 +46,17 @@ flutter build apk --release          # Android → build/app/outputs/flutter-apk
 flutter build ipa                    # iPhone (needs Xcode + Apple signing)
 ```
 
-## Demo sign-in
+## Sign-in (Firebase Auth)
 
-1. Enter any valid Indian mobile (`6–9` + 9 digits)
-2. OTP is always **`123456`** (demo mode until the TripBro API is connected)
-3. Set your name and optional SOS contact
+TripBro uses the Broapps Firebase project **`paisaday-7c6da`** (same console you already connected):
+
+| Method | How |
+| --- | --- |
+| **Phone OTP** | Indian mobile → Firebase SMS OTP (free plan ≈ 10 SMS/day) |
+| **Email** | Email + password (create account / sign in / forgot password) |
+| **Google** | Continue with Google |
+
+After auth, set your display name and optional SOS contact.
 
 ## What’s included
 

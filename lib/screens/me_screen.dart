@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
+import '../services/auth_service.dart';
 import '../services/deep_links.dart';
 import '../services/india_intel.dart';
 import '../state/app_state.dart';
@@ -26,7 +27,14 @@ class MeScreen extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(p.name.isEmpty ? 'Explorer' : p.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Brand.ink)),
-                Text(p.phone.isEmpty ? 'No phone added' : '+91 ${p.phone}', style: const TextStyle(color: Brand.muted)),
+                Text(
+                  p.email.isNotEmpty
+                      ? p.email
+                      : (p.phone.isEmpty ? 'No contact added' : '+91 ${p.phone}'),
+                  style: const TextStyle(color: Brand.muted),
+                ),
+                if (p.email.isNotEmpty && p.phone.isNotEmpty)
+                  Text('+91 ${p.phone}', style: const TextStyle(color: Brand.muted, fontSize: 12)),
               ]),
             ),
             IconButton(onPressed: () => _editProfile(context), icon: const Icon(Icons.edit_outlined)),
@@ -123,7 +131,10 @@ class MeScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Log out'),
-              onTap: () => app.signOut(),
+              onTap: () async {
+                await context.read<AuthService>().signOut();
+                await app.signOut();
+              },
             ),
             const Divider(height: 1),
             ListTile(
@@ -144,6 +155,7 @@ class MeScreen extends StatelessWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, AppState app) async {
+    final auth = context.read<AuthService>();
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -155,7 +167,10 @@ class MeScreen extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) await app.deleteLocalData();
+    if (ok == true) {
+      await auth.signOut();
+      await app.deleteLocalData();
+    }
   }
 
   Future<void> _editProfile(BuildContext context) async {
