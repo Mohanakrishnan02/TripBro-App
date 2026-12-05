@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tripbro/data/catalog.dart';
 import 'package:tripbro/models/models.dart';
 import 'package:tripbro/services/cost_sheet.dart';
+import 'package:tripbro/services/itinerary.dart';
 import 'package:tripbro/widgets/common.dart';
 
 void main() {
@@ -44,5 +45,23 @@ void main() {
     final draft = TripPlan(id: 'd', from: 'Chennai', to: 'Goa', start: DateTime(2099, 1, 1), end: DateTime(2099, 1, 3), mode: TravelMode.train);
     expect(past.status, 'past');
     expect(draft.status, 'draft');
+  });
+
+  test('itinerary spreads spots across days', () {
+    final ooty = Catalog.destinationByName('Ooty')!;
+    final plan = TripPlan(
+      id: 'i',
+      from: 'Chennai',
+      to: 'Ooty',
+      start: DateTime(2027, 2, 1),
+      end: DateTime(2027, 2, 3),
+      mode: TravelMode.bus,
+      spotIds: ooty.spots.take(3).map((s) => s.id).toList(),
+      stayId: ooty.stays.first.id,
+    );
+    final days = Itinerary.of(plan);
+    expect(days.length, 3);
+    expect(days.expand((d) => d.spots).length, 3);
+    expect(days.first.dayNumber, 1);
   });
 }

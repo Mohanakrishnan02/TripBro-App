@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 import '../core/theme.dart';
@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../services/cost_sheet.dart';
 import '../services/deep_links.dart';
 import '../services/india_intel.dart';
+import '../services/itinerary.dart';
 import 'common.dart';
 
 /// Full trip overview: itinerary, permits, cost sheet and Bro Share.
@@ -19,6 +20,7 @@ class TripSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final dest = Catalog.destinationByName(plan.to);
     final cost = CostSheet.of(plan);
+    final days = Itinerary.of(plan);
     final df = DateFormat('d MMM');
     final spots = dest?.spots.where((s) => plan.spotIds.contains(s.id)).toList() ?? [];
     final stay = dest?.stays.where((s) => s.id == plan.stayId).firstOrNull;
@@ -42,6 +44,28 @@ class TripSummary extends StatelessWidget {
           ]),
         ),
         if (trainNote != null) ...[const SizedBox(height: 12), WarnBox(trainNote, icon: Icons.train_outlined, color: Brand.teal)],
+        const SizedBox(height: 12),
+        SectionCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Day-wise plan', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+            const SizedBox(height: 8),
+            for (final day in days) ...[
+              Text('Day ${day.dayNumber} · ${df.format(day.date)}',
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: Brand.coral)),
+              const SizedBox(height: 4),
+              Text(day.note, style: const TextStyle(height: 1.35)),
+              if (day.spots.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                for (final s in day.spots)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 2),
+                    child: Text('• ${s.name} (${s.feeLabel})${s.groundRule != null ? ' — ${s.groundRule}' : ''}'),
+                  ),
+              ],
+              if (day != days.last) const SizedBox(height: 12),
+            ],
+          ]),
+        ),
         if (dest != null && dest.permits.isNotEmpty) ...[
           const SizedBox(height: 12),
           SectionCard(
@@ -50,6 +74,20 @@ class TripSummary extends StatelessWidget {
               const SizedBox(height: 8),
               for (final p in dest.permits)
                 Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('• $p', style: const TextStyle(height: 1.35))),
+            ]),
+          ),
+        ],
+        if (dest != null && dest.packing.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          SectionCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Packing list', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [for (final item in dest.packing) Pill(item)],
+              ),
             ]),
           ),
         ],

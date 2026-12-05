@@ -10,6 +10,7 @@ import '../data/catalog.dart';
 import '../models/models.dart';
 import 'cost_sheet.dart';
 import 'india_intel.dart';
+import 'itinerary.dart';
 
 class PdfService {
   static String fileName(TripPlan t) {
@@ -28,6 +29,8 @@ class PdfService {
     final stay = dest?.stays.where((s) => s.id == trip.stayId).firstOrNull;
     final rental = dest?.rentals.where((r) => r.name == trip.rentalName).firstOrNull;
     final trainNote = IndiaIntel.trainWindowNote(trip);
+    final days = Itinerary.of(trip);
+    final dayFmt = DateFormat('EEE, d MMM');
 
     pw.Widget h(String t) => pw.Padding(
           padding: const pw.EdgeInsets.only(top: 14, bottom: 4),
@@ -50,6 +53,11 @@ class PdfService {
           b('${trip.mode.label} - approx. ${cost.distanceKm.round()} km each way'),
           if (trainNote != null) b(trainNote),
           if (trip.pnr != null && trip.pnr!.isNotEmpty) b('PNR: ${trip.pnr}'),
+          h('Day-wise plan'),
+          for (final day in days) ...[
+            b('Day ${day.dayNumber} (${dayFmt.format(day.date)}): ${day.note}'),
+            for (final s in day.spots) b('  ${s.name} (${s.feeLabel})'),
+          ],
           h('Places to visit'),
           if (spots.isEmpty) b('No spots selected'),
           for (final s in spots) b('${s.name} (${s.feeLabel})${s.groundRule != null ? ' - ${s.groundRule}' : ''}'),
@@ -62,6 +70,10 @@ class PdfService {
           if (dest != null && dest.permits.isNotEmpty) ...[
             h('Permits & gate timings'),
             for (final p in dest.permits) b(p),
+          ],
+          if (dest != null && dest.packing.isNotEmpty) ...[
+            h('Packing list'),
+            for (final item in dest.packing) b(item),
           ],
           h('Cost estimate (indicative)'),
           b('Transit (round trip): Rs ${cost.transit}'),
