@@ -14,6 +14,7 @@ import 'screens/trips_screen.dart';
 import 'services/auth_service.dart';
 import 'services/deep_links.dart';
 import 'state/app_state.dart';
+import 'widgets/bro_bot_mark.dart';
 import 'widgets/common.dart';
 
 Future<void> main() async {
@@ -44,14 +45,14 @@ Future<void> main() async {
 
 Future<void> _syncAuthSession(AuthService auth, AppState state) async {
   if (auth.isSignedIn) {
+    final snap = auth.profileSnapshot;
     final u = auth.user!;
-    final digits = (u.phoneNumber ?? '').replaceAll(RegExp(r'\D'), '');
-    final phone = digits.length >= 10 ? digits.substring(digits.length - 10) : state.profile.phone;
     await state.saveProfile(state.profile
       ..uid = u.uid
-      ..name = (u.displayName?.trim().isNotEmpty == true) ? u.displayName!.trim() : state.profile.name
-      ..email = (u.email?.trim().isNotEmpty == true) ? u.email!.trim() : state.profile.email
-      ..phone = phone.isNotEmpty ? phone : state.profile.phone
+      ..name = snap.name.isNotEmpty ? snap.name : state.profile.name
+      ..email = snap.email.isNotEmpty ? snap.email : state.profile.email
+      ..photoUrl = snap.photoUrl.isNotEmpty ? snap.photoUrl : state.profile.photoUrl
+      ..phone = snap.phone.isNotEmpty ? snap.phone : state.profile.phone
       ..signedIn = true);
   } else if (state.profile.signedIn) {
     // Firebase session gone — clear local signed-in flag so gate shows Sign in.
@@ -113,9 +114,9 @@ class _GateState extends State<_Gate> {
       return const Scaffold(
         body: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            BrandMark(size: 96),
-            SizedBox(height: 12),
-            Wordmark(size: 36, showEyebrow: true),
+            BrandMark(size: 148, elevated: true),
+            SizedBox(height: 20),
+            Wordmark(size: 40, showEyebrow: true),
           ]),
         ),
       );
@@ -164,7 +165,7 @@ class _HomeShellState extends State<HomeShell> {
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BroBotScreen())),
-        icon: const Icon(Icons.smart_toy_outlined),
+        icon: const BroBotMark(size: 28),
         label: const Text('BroBot'),
       ),
       bottomNavigationBar: NavigationBar(

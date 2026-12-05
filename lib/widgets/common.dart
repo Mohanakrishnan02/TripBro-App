@@ -47,16 +47,31 @@ class Wordmark extends StatelessWidget {
 /// Monogram app mark from the TripBro brand sheet.
 class BrandMark extends StatelessWidget {
   final double size;
-  const BrandMark({super.key, this.size = 88});
+  final bool elevated;
+  const BrandMark({super.key, this.size = 120, this.elevated = false});
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-        'assets/branding/app_icon.png',
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
-      );
+  Widget build(BuildContext context) {
+    final image = Image.asset(
+      'assets/branding/app_icon.png',
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+    );
+    if (!elevated) return image;
+    return Container(
+      width: size + 24,
+      height: size + 24,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(size * 0.28),
+        boxShadow: Brand.softShadow,
+      ),
+      child: image,
+    );
+  }
 }
 
 class SectionCard extends StatelessWidget {

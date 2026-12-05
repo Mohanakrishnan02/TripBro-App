@@ -28,6 +28,9 @@ class City {
     final h = pow(sin(dLat / 2), 2) + cos(rad(a.lat)) * cos(rad(b.lat)) * pow(sin(dLng / 2), 2);
     return 2 * r * asin(sqrt(h)) * 1.3;
   }
+
+  /// Alias used by location / Discover sorting.
+  static double distanceKm(City a, City b) => roadKm(a, b);
 }
 
 class Spot {
@@ -183,6 +186,31 @@ class Destination {
   });
   String get name => city.name;
   bool get isInternational => scope == TripScope.international;
+
+  /// Cover image for Discover / Place cards (network, Play-ready placeholders).
+  String get coverImageUrl => 'https://picsum.photos/seed/tripbro-${city.name.hashCode.abs()}/900/560';
+
+  /// Suggested trip length from spot count (budget backpacker pace).
+  int get suggestedDays {
+    final n = spots.length;
+    if (n <= 2) return 2;
+    if (n <= 4) return 3;
+    if (n <= 6) return 4;
+    return 5;
+  }
+
+  /// Rough per-person budget for [suggestedDays] (hostel + food + local + entry).
+  int get approxBudgetPerPerson {
+    final stay = stays.isEmpty
+        ? 1200
+        : (stays.map((s) => s.pricePerNight).reduce((a, b) => a < b ? a : b));
+    final foodDay = food.isEmpty
+        ? 400
+        : (food.map((f) => f.approxCost).fold<int>(0, (a, b) => a + b) / food.length * 3).round();
+    final fees = spots.fold<int>(0, (a, s) => a + (s.fee ?? 0));
+    final local = 250 * suggestedDays;
+    return stay * (suggestedDays - 1) + foodDay * suggestedDays + fees + local;
+  }
 }
 
 /// Public "stranger trip" board post — share a URL so anyone can request a seat.
@@ -344,6 +372,7 @@ class UserProfile {
   String name;
   String phone;
   String email;
+  String photoUrl;
   String emergencyName;
   String emergencyPhone;
   String language;
@@ -351,11 +380,13 @@ class UserProfile {
   String travelStyle; // solo | duo | group
   List<String> interests;
   bool openToBuddies;
+  String homeCity; // nearest / chosen starting city
   UserProfile({
     this.uid = '',
     this.name = '',
     this.phone = '',
     this.email = '',
+    this.photoUrl = '',
     this.emergencyName = '',
     this.emergencyPhone = '',
     this.language = 'English',
@@ -363,6 +394,7 @@ class UserProfile {
     this.travelStyle = 'solo',
     List<String>? interests,
     this.openToBuddies = true,
+    this.homeCity = '',
   }) : interests = interests ?? [];
 
   Map<String, dynamic> toJson() => {
@@ -370,6 +402,7 @@ class UserProfile {
         'name': name,
         'phone': phone,
         'email': email,
+        'photoUrl': photoUrl,
         'emergencyName': emergencyName,
         'emergencyPhone': emergencyPhone,
         'language': language,
@@ -377,6 +410,7 @@ class UserProfile {
         'travelStyle': travelStyle,
         'interests': interests,
         'openToBuddies': openToBuddies,
+        'homeCity': homeCity,
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
@@ -384,6 +418,7 @@ class UserProfile {
         name: (j['name'] as String?) ?? '',
         phone: (j['phone'] as String?) ?? '',
         email: (j['email'] as String?) ?? '',
+        photoUrl: (j['photoUrl'] as String?) ?? '',
         emergencyName: (j['emergencyName'] as String?) ?? '',
         emergencyPhone: (j['emergencyPhone'] as String?) ?? '',
         language: (j['language'] as String?) ?? 'English',
@@ -391,5 +426,6 @@ class UserProfile {
         travelStyle: (j['travelStyle'] as String?) ?? 'solo',
         interests: ((j['interests'] as List?) ?? const []).cast<String>(),
         openToBuddies: (j['openToBuddies'] as bool?) ?? true,
+        homeCity: (j['homeCity'] as String?) ?? '',
       );
 }

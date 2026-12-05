@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
+import '../models/models.dart';
 import '../services/auth_service.dart';
 import '../services/deep_links.dart';
 import '../services/india_intel.dart';
+import '../services/update_service.dart';
 import '../state/app_state.dart';
+import '../widgets/bro_bot_mark.dart';
 import '../widgets/common.dart';
 import 'bro_bot_screen.dart';
 import 'whatsapp_hub_screen.dart';
@@ -17,24 +20,24 @@ class MeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final p = app.profile;
+    final contact = p.email.isNotEmpty
+        ? p.email
+        : (p.phone.isEmpty ? 'No contact added' : '+91 ${p.phone}');
     return Scaffold(
       appBar: AppBar(title: const Text('Me')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         SectionCard(
           child: Row(children: [
-            const CircleAvatar(radius: 28, backgroundColor: Brand.ink, child: Text('🧑‍✈️', style: TextStyle(fontSize: 26))),
+            _avatar(p),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(p.name.isEmpty ? 'Explorer' : p.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Brand.ink)),
-                Text(
-                  p.email.isNotEmpty
-                      ? p.email
-                      : (p.phone.isEmpty ? 'No contact added' : '+91 ${p.phone}'),
-                  style: const TextStyle(color: Brand.muted),
-                ),
+                Text(contact, style: const TextStyle(color: Brand.muted)),
                 if (p.email.isNotEmpty && p.phone.isNotEmpty)
                   Text('+91 ${p.phone}', style: const TextStyle(color: Brand.muted, fontSize: 12)),
+                if (p.homeCity.isNotEmpty)
+                  Text('Home · ${p.homeCity}', style: const TextStyle(color: Brand.teal, fontSize: 12, fontWeight: FontWeight.w700)),
               ]),
             ),
             IconButton(onPressed: () => _editProfile(context), icon: const Icon(Icons.edit_outlined)),
@@ -47,7 +50,7 @@ class MeScreen extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Column(children: [
             ListTile(
-              leading: CircleAvatar(backgroundColor: Brand.coral.withValues(alpha: 0.15), child: const Icon(Icons.smart_toy_outlined, color: Brand.coral)),
+              leading: const BroBotMark(size: 40),
               title: const Text('BroBot AI chat', style: TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text('Synced answers from your ${app.trips.length} trips · ${app.chat.length} messages saved'),
               trailing: const Icon(Icons.chevron_right),
@@ -127,8 +130,8 @@ class MeScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.system_update_alt),
               title: const Text('Check for updates'),
-              subtitle: const Text('Wires to the API /api/version once the backend is connected'),
-              onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You are on the latest build (offline mode)'))),
+              subtitle: const Text('Download the latest TripBro APK from GitHub Releases'),
+              onTap: () => _checkUpdates(context),
             ),
             const Divider(height: 1),
             ListTile(
@@ -148,12 +151,62 @@ class MeScreen extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 24),
-        const Center(child: BrandMark(size: 56)),
-        const SizedBox(height: 8),
-        const Center(child: Wordmark(size: 22, showEyebrow: true)),
+        const Center(child: BrandMark(size: 88, elevated: true)),
+        const SizedBox(height: 12),
+        const Center(child: Wordmark(size: 24, showEyebrow: true)),
         const SizedBox(height: 4),
         const Center(child: Text(Brand.tagline, style: TextStyle(color: Brand.muted, fontSize: 12))),
       ]),
+    );
+  }
+
+  Widget _avatar(UserProfile p) {
+    if (p.photoUrl.isNotEmpty) {
+      return CircleAvatar(
+        radius: 28,
+        backgroundColor: Brand.ink,
+        backgroundImage: NetworkImage(p.photoUrl),
+      );
+    }
+    final initial = p.name.trim().isEmpty ? '?' : p.name.trim()[0].toUpperCase();
+    return CircleAvatar(
+      radius: 28,
+      backgroundColor: Brand.ink,
+      child: Text(initial, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
+    );
+  }
+
+  Future<void> _checkUpdates(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(content: Text('Checking for updates…')));
+    final result = await UpdateService.check();
+    if (!context.mounted) return;
+    messenger.hideCurrentSnackBar();
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(result.hasUpdate ? 'Update available' : 'You’re up to date'),
+        content: Text('${result.message}\n\nInstalled: ${result.current}${result.hasUpdate ? '\nLatest: ${result.latest}' : ''}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close')),
+          if (result.hasUpdate)
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(c);
+                await UpdateService.openLatest(apkUrl: result.apkUrl);
+              },
+              child: const Text('Download & update'),
+            )
+          else
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(c);
+                await UpdateService.openLatest();
+              },
+              child: const Text('Open releases'),
+            ),
+        ],
+      ),
     );
   }
 
@@ -196,7 +249,7 @@ class MeScreen extends StatelessWidget {
           const SizedBox(height: 12),
           if (p.email.isNotEmpty)
             InputDecorator(
-              decoration: const InputDecoration(labelText: 'Email (from Firebase)'),
+              decoration: const InputDecoration(labelText: 'Email (from Google / Firebase)'),
               child: Text(p.email),
             ),
           if (p.email.isNotEmpty) const SizedBox(height: 12),
@@ -217,11 +270,15 @@ class MeScreen extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () async {
+              final auth = context.read<AuthService>();
               p.name = name.text.trim();
               p.phone = phone.text.trim();
               p.emergencyName = eName.text.trim();
               p.emergencyPhone = ePhone.text.trim();
               await app.saveProfile(p);
+              try {
+                await auth.updateDisplayName(p.name);
+              } catch (_) {}
               if (c.mounted) Navigator.pop(c);
             },
             child: const Text('Save'),

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../services/bro_bot.dart';
 import '../state/app_state.dart';
+import '../widgets/bro_bot_mark.dart';
 import 'whatsapp_hub_screen.dart';
 
 class BroBotScreen extends StatefulWidget {
@@ -60,7 +61,11 @@ class _BroBotScreenState extends State<BroBotScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('BroBot AI'),
+        title: const Row(children: [
+          BroBotMark(size: 28),
+          SizedBox(width: 10),
+          Text('BroBot AI'),
+        ]),
         actions: [
           IconButton(
             tooltip: 'WhatsApp Sync',
@@ -72,12 +77,18 @@ class _BroBotScreenState extends State<BroBotScreen> {
       body: Column(children: [
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
           color: Brand.ink,
-          child: const Text(
-            'Synced to your trips, wishlist & open seats. Offline AI now — live LLM + WhatsApp Business when the API connects.',
-            style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.35),
-          ),
+          child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            BroBotMark(size: 36),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Synced to your trips, wishlist & open seats. Offline AI now — live LLM + WhatsApp Business when the API connects.',
+                style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.35),
+              ),
+            ),
+          ]),
         ),
         Expanded(
           child: ListView.builder(
@@ -97,10 +108,18 @@ class _BroBotScreenState extends State<BroBotScreen> {
                     borderRadius: BorderRadius.circular(18),
                     border: m.fromBot ? Border.all(color: Brand.border) : null,
                   ),
-                  child: Text(
-                    m.text,
-                    style: TextStyle(color: m.fromBot ? Brand.ink : Colors.white, height: 1.35),
-                  ),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    if (m.fromBot) ...[
+                      const BroBotMark(size: 22),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        m.text,
+                        style: TextStyle(color: m.fromBot ? Brand.ink : Colors.white, height: 1.35),
+                      ),
+                    ),
+                  ]),
                 ),
               );
             },

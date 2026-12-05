@@ -40,9 +40,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       body: SafeArea(
         child: Column(children: [
           const SizedBox(height: 24),
-          const BrandMark(size: 96),
-          const SizedBox(height: 12),
-          const Wordmark(size: 40, tripColor: Colors.white, broColor: Brand.teal, showEyebrow: true),
+          const BrandMark(size: 132, elevated: true),
+          const SizedBox(height: 16),
+          const Wordmark(size: 42, tripColor: Colors.white, broColor: Brand.teal, showEyebrow: true),
           const SizedBox(height: 6),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 32),
@@ -138,12 +138,15 @@ class _SignInScreenState extends State<SignInScreen> {
 
   AuthService get auth => context.read<AuthService>();
 
+  AuthProfileSnapshot? _pendingGoogle;
+
   Future<void> _finishProfile() async {
     if (name.text.trim().isEmpty) {
       setState(() => error = 'Tell us your name');
       return;
     }
     final u = auth.user;
+    final snap = _pendingGoogle ?? auth.profileSnapshot;
     final app = context.read<AppState>();
     final existing = app.profile;
     final digits = (u?.phoneNumber ?? '').replaceAll(RegExp(r'\D'), '');
@@ -152,9 +155,11 @@ class _SignInScreenState extends State<SignInScreen> {
     final localPhone = fromAuth.isNotEmpty
         ? fromAuth
         : (typedPhone.isNotEmpty ? typedPhone : existing.phone);
-    final localEmail = (u?.email?.trim().isNotEmpty == true)
-        ? u!.email!.trim()
-        : (email.text.trim().isNotEmpty ? email.text.trim() : existing.email);
+    final localEmail = snap.email.isNotEmpty
+        ? snap.email
+        : ((u?.email?.trim().isNotEmpty == true)
+            ? u!.email!.trim()
+            : (email.text.trim().isNotEmpty ? email.text.trim() : existing.email));
     try {
       await auth.updateDisplayName(name.text.trim());
     } catch (_) {}
@@ -163,6 +168,7 @@ class _SignInScreenState extends State<SignInScreen> {
       ..name = name.text.trim()
       ..phone = localPhone
       ..email = localEmail
+      ..photoUrl = snap.photoUrl.isNotEmpty ? snap.photoUrl : existing.photoUrl
       ..emergencyName = eName.text.trim()
       ..emergencyPhone = ePhone.text.trim()
       ..signedIn = true);
@@ -219,21 +225,25 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
-  void _prefillProfileFields() {
+  void _prefillProfileFields([AuthProfileSnapshot? snap]) {
     final app = context.read<AppState>();
     final p = app.profile;
-    final u = auth.user;
+    final s = snap ?? auth.profileSnapshot;
     if (name.text.isEmpty) {
-      name.text = (u?.displayName?.trim().isNotEmpty == true) ? u!.displayName!.trim() : p.name;
+      name.text = s.name.isNotEmpty ? s.name : p.name;
     }
+    if (email.text.isEmpty && s.email.isNotEmpty) email.text = s.email;
     if (eName.text.isEmpty) eName.text = p.emergencyName;
     if (ePhone.text.isEmpty) ePhone.text = p.emergencyPhone;
-    if (phone.text.isEmpty && p.phone.isNotEmpty) phone.text = p.phone;
+    if (phone.text.isEmpty) {
+      phone.text = s.phone.isNotEmpty ? s.phone : p.phone;
+    }
   }
 
   /// Returning users with a saved name skip the profile form.
-  Future<void> _afterAuthSuccess() async {
-    _prefillProfileFields();
+  Future<void> _afterAuthSuccess([AuthProfileSnapshot? snap]) async {
+    _pendingGoogle = snap;
+    _prefillProfileFields(snap);
     final app = context.read<AppState>();
     final u = auth.user;
     final known = name.text.trim().isNotEmpty ||
@@ -251,8 +261,8 @@ class _SignInScreenState extends State<SignInScreen> {
       busy = true;
     });
     try {
-      await auth.signInWithGoogle();
-      await _afterAuthSuccess();
+      final snap = await auth.signInWithGoogle();
+      await _afterAuthSuccess(snap);
     } catch (e) {
       setState(() => error = describeAuthError(e));
     } finally {
@@ -290,9 +300,9 @@ class _SignInScreenState extends State<SignInScreen> {
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(24), children: [
           const SizedBox(height: 16),
-          const BrandMark(size: 72),
-          const SizedBox(height: 12),
-          const Wordmark(size: 36, showEyebrow: true),
+          const BrandMark(size: 112, elevated: true),
+          const SizedBox(height: 16),
+          const Wordmark(size: 38, showEyebrow: true),
           const SizedBox(height: 4),
           const Text(Brand.tagline, style: TextStyle(color: Brand.muted)),
           const SizedBox(height: 24),

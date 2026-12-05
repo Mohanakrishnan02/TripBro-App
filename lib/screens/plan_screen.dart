@@ -76,6 +76,11 @@ class _PlanScreenState extends State<PlanScreen> {
       openSeats = r.openSeats == 0 ? 2 : r.openSeats;
       joinCode = r.joinCode;
       step = (r.stayId != null || r.volunteerGigId != null) ? 5 : (r.spotIds.isNotEmpty ? 3 : 1);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final home = context.read<AppState>().profile.homeCity;
+        if (from == null && home.isNotEmpty) setState(() => from = home);
+      });
     }
   }
 
@@ -242,14 +247,46 @@ class _PlanScreenState extends State<PlanScreen> {
   // ---- Step 0 -------------------------------------------------------------
   Widget _details() {
     final df = DateFormat('d MMM yyyy');
+    final home = context.watch<AppState>().profile.homeCity;
     final fromOptions = Catalog.origins.map((c) => c.name).toList();
     final scopedDests = Catalog.byScope(scope);
-    final toOptions = scopedDests.map((d) => d.name).toList();
+    final budgetFiltered = budgetCap == null
+        ? scopedDests
+        : scopedDests.where((d) => d.approxBudgetPerPerson <= budgetCap!).toList();
+    final toOptions = (budgetFiltered.isEmpty ? scopedDests : budgetFiltered).map((d) => d.name).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Where are you off to?', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
+      const Text('Plan by budget', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
       const SizedBox(height: 4),
-      const Text('Pan-India and international — built for budget & solo trips.', style: TextStyle(color: Brand.muted)),
-      const SizedBox(height: 12),
+      const Text('Set your spend first — TripBro keeps stays, food and spots inside that cap.', style: TextStyle(color: Brand.muted)),
+      const SizedBox(height: 16),
+      const Text('What’s your max per person?', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+      const SizedBox(height: 4),
+      const Text('Hostel + food + local travel estimate. We’ll highlight destinations that fit.',
+          style: TextStyle(color: Brand.muted, fontSize: 13)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final cap in [3000, 5000, 8000, 12000, 20000, 35000])
+          ChoiceChip(
+            label: Text(rupees(cap)),
+            selected: budgetCap == cap,
+            onSelected: (_) => setState(() {
+              budgetCap = budgetCap == cap ? null : cap;
+              if (to != null && budgetCap != null) {
+                final d = Catalog.destinationByName(to!);
+                if (d != null && d.approxBudgetPerPerson > budgetCap!) to = null;
+              }
+            }),
+            selectedColor: Brand.coral,
+            labelStyle: TextStyle(color: budgetCap == cap ? Colors.white : Brand.ink, fontWeight: FontWeight.w700),
+            checkmarkColor: Colors.white,
+          ),
+      ]),
+      if (budgetCap != null) ...[
+        const SizedBox(height: 8),
+        Text('${toOptions.length} destinations fit ~${rupees(budgetCap!)}/person',
+            style: const TextStyle(color: Brand.teal, fontWeight: FontWeight.w700)),
+      ],
+      const SizedBox(height: 20),
       SegmentedButton<TripScope>(
         segments: [
           for (final s in TripScope.values) ButtonSegment(value: s, label: Text('${s.emoji} ${s.label}')),
@@ -269,13 +306,18 @@ class _PlanScreenState extends State<PlanScreen> {
         }),
       ),
       const SizedBox(height: 16),
-      _pickerField('From', from, Icons.trip_origin, () async {
-        final v = await _pickOne('From', [...fromOptions, ...Catalog.destinations.map((d) => d.name).where((t) => !fromOptions.contains(t))]);
+      _pickerField('From', from ?? (home.isEmpty ? null : home), Icons.my_location, () async {
+        final options = [
+          if (home.isNotEmpty) home,
+          ...fromOptions.where((n) => n != home),
+          ...Catalog.destinations.map((d) => d.name).where((t) => !fromOptions.contains(t) && t != home),
+        ];
+        final v = await _pickOne('From · starting city', options);
         if (v != null) setState(() => from = v);
       }),
       const SizedBox(height: 12),
       _pickerField('To', to, Icons.place, () async {
-        final v = await _pickOne('To · ${scope.label}', toOptions);
+        final v = await _pickOne(budgetCap == null ? 'To · ${scope.label}' : 'To · under ${rupees(budgetCap!)}', toOptions);
         if (v != null) {
           setState(() {
             if (to != v) {
@@ -289,6 +331,13 @@ class _PlanScreenState extends State<PlanScreen> {
           });
         }
       }),
+      if (to != null) ...[
+        const SizedBox(height: 8),
+        Text(
+          '${Catalog.destinationByName(to!)?.suggestedDays ?? 3} days · ~${rupees(Catalog.destinationByName(to!)?.approxBudgetPerPerson ?? 0)}/person',
+          style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w600),
+        ),
+      ],
       const SizedBox(height: 12),
       _pickerField('Dates', range == null ? null : '${df.format(range!.start)} – ${df.format(range!.end)}', Icons.date_range, () async {
         final now = DateTime.now();
@@ -323,23 +372,6 @@ class _PlanScreenState extends State<PlanScreen> {
         IconButton(onPressed: group > 1 ? () => setState(() => group--) : null, icon: const Icon(Icons.remove_circle_outline)),
         Text('$group', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         IconButton(onPressed: group < 20 ? () => setState(() => group++) : null, icon: const Icon(Icons.add_circle_outline)),
-      ]),
-      const SizedBox(height: 12),
-      const Text('Budget cap (optional)', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
-      const SizedBox(height: 4),
-      const Text('Like Booking.com / Airbnb filters — we flag the summary if the estimate crosses your cap.',
-          style: TextStyle(color: Brand.muted, fontSize: 13)),
-      const SizedBox(height: 8),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final cap in [5000, 10000, 20000, 35000, 50000])
-          ChoiceChip(
-            label: Text(rupees(cap)),
-            selected: budgetCap == cap,
-            onSelected: (_) => setState(() => budgetCap = budgetCap == cap ? null : cap),
-            selectedColor: Brand.ink,
-            labelStyle: TextStyle(color: budgetCap == cap ? Colors.white : Brand.ink, fontWeight: FontWeight.w700),
-            checkmarkColor: Colors.white,
-          ),
       ]),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,

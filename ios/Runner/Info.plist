@@ -49,6 +49,10 @@
 		<string>whatsapp-business</string>
 		<string>googlegmail</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>TripBro uses your location to show famous places near you and set your starting city.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>TripBro uses your location to show famous places near you and set your starting city.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

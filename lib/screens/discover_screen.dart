@@ -7,12 +7,13 @@ import '../data/catalog.dart';
 import '../data/community.dart';
 import '../models/models.dart';
 import '../services/deep_links.dart';
+import '../services/location_service.dart';
 import '../services/whatsapp_sync.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import 'plan_screen.dart';
 
-/// Bro Circle · Bro Impact · Saved — community features inspired by
-/// Travel Buddy, Volunteer Yatra, Hostelbird, Airbnb wishlists.
+/// Places near you · Bro Circle · Bro Impact · Open trips · Saved.
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key});
 
@@ -21,15 +22,22 @@ class DiscoverScreen extends StatefulWidget {
 }
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
-  String tab = 'open';
+  String tab = 'places';
   String? filterDest;
   TripScope? filterScope;
+  bool openToAll = false;
+  City? nearCity;
+  String? locationHint;
+  bool locating = false;
   final joinField = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _applyPendingJoin());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _applyPendingJoin();
+      _locate();
+    });
   }
 
   @override
@@ -50,6 +58,33 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
+  Future<void> _locate() async {
+    setState(() {
+      locating = true;
+      locationHint = null;
+    });
+    final err = await LocationService.ensurePermission();
+    if (err != null) {
+      if (!mounted) return;
+      setState(() {
+        locating = false;
+        locationHint = err;
+      });
+      return;
+    }
+    final city = await LocationService.nearestCity();
+    if (!mounted) return;
+    final app = context.read<AppState>();
+    if (city != null && app.profile.homeCity != city.name) {
+      await app.saveProfile(app.profile..homeCity = city.name);
+    }
+    setState(() {
+      nearCity = city;
+      locating = false;
+      locationHint = city == null ? 'Could not fix your location — browse all places below.' : null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
@@ -58,7 +93,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
     final destNames = Catalog.destinations.map((d) => d.name).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Discover')),
+      appBar: AppBar(
+        title: const Text('Discover'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh location',
+            onPressed: locating ? null : _locate,
+            icon: locating
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.my_location),
+          ),
+        ],
+      ),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -66,7 +112,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             scrollDirection: Axis.horizontal,
             child: SegmentedButton<String>(
               segments: const [
-                ButtonSegment(value: 'open', label: Text('Open trips'), icon: Icon(Icons.link)),
+                ButtonSegment(value: 'places', label: Text('Places'), icon: Icon(Icons.place_outlined)),
+                ButtonSegment(value: 'open', label: Text('Open to all'), icon: Icon(Icons.public)),
                 ButtonSegment(value: 'circle', label: Text('Bro Circle'), icon: Icon(Icons.groups_outlined)),
                 ButtonSegment(value: 'impact', label: Text('Impact'), icon: Icon(Icons.volunteer_activism_outlined)),
                 ButtonSegment(value: 'saved', label: Text('Saved'), icon: Icon(Icons.favorite_outline)),
@@ -77,7 +124,26 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ),
           ),
         ),
-        if (tab != 'saved')
+        if (tab == 'places' || tab == 'open')
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(children: [
+              Expanded(
+                child: Text(
+                  nearCity == null
+                      ? (locationHint ?? 'Finding places near you…')
+                      : 'Starting from ${nearCity!.name}',
+                  style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w600),
+                ),
+              ),
+              FilterChip(
+                label: Text(openToAll ? 'Any → any' : 'Near me'),
+                selected: openToAll,
+                onSelected: (v) => setState(() => openToAll = v),
+              ),
+            ]),
+          ),
+        if (tab != 'saved' && tab != 'places')
           SizedBox(
             height: 44,
             child: ListView(
@@ -134,6 +200,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           ),
         Expanded(
           child: switch (tab) {
+            'places' => _places(app),
             'open' => _openTrips(app),
             'circle' => _circle(app),
             'impact' => _impact(app),
@@ -144,15 +211,131 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
+  Widget _places(AppState app) {
+    final startName = nearCity?.name ?? (app.profile.homeCity.isEmpty ? 'Chennai' : app.profile.homeCity);
+    final start = Catalog.cityByName(startName) ?? Catalog.origins.first;
+    final list = LocationService.destinationsNear(
+      start,
+      scope: openToAll ? null : (filterScope ?? TripScope.india),
+      openToAll: openToAll,
+    );
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Famous places near you', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+        const SizedBox(height: 4),
+        Text(
+          openToAll
+              ? 'Open to all — any starting city to any destination, with days & ₹/person.'
+              : 'From $startName · images, trip days and budget per person.',
+          style: const TextStyle(color: Brand.muted),
+        ),
+        if (locationHint != null) ...[
+          const SizedBox(height: 8),
+          WarnBox(locationHint!, icon: Icons.location_off_outlined, color: Brand.teal),
+        ],
+        const SizedBox(height: 12),
+        for (final d in list) ...[
+          _placeCard(app, d, from: startName),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  Widget _placeCard(AppState app, Destination d, {required String from}) {
+    final km = City.distanceKm(
+      Catalog.cityByName(from) ?? Catalog.origins.first,
+      d.city,
+    );
+    return SectionCard(
+      padding: EdgeInsets.zero,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Image.network(
+              d.coverImageUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                color: Brand.sand,
+                alignment: Alignment.center,
+                child: Text(d.scope.emoji, style: const TextStyle(fontSize: 40)),
+              ),
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return Container(color: Brand.sand, alignment: Alignment.center, child: const CircularProgressIndicator(strokeWidth: 2));
+              },
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Brand.ink))),
+              Pill(d.scope.emoji, color: Brand.ink),
+            ]),
+            Text(d.tagline, style: const TextStyle(color: Brand.muted)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              Pill('${d.suggestedDays} days', color: Brand.teal),
+              Pill('~${rupees(d.approxBudgetPerPerson)}/person', color: Brand.coral),
+              Pill('${km.round()} km from $from'),
+              Pill(d.bestSeason),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => PlanScreen(
+                          resume: TripPlan(
+                            id: 'draft-${d.name}-${DateTime.now().millisecondsSinceEpoch}',
+                            from: from,
+                            to: d.name,
+                            start: DateTime.now().add(const Duration(days: 14)),
+                            end: DateTime.now().add(Duration(days: 14 + d.suggestedDays)),
+                            mode: d.isInternational ? TravelMode.flight : TravelMode.train,
+                            spotIds: const [],
+                            groupSize: 1,
+                            confirmed: false,
+                            budgetCap: d.approxBudgetPerPerson,
+                            scope: d.scope,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Plan this trip'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: () => DeepLinks.open(context, DeepLinks.mapsSearch('${d.name} tourist places')),
+                child: const Text('Map'),
+              ),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+
   Widget _openTrips(AppState app) {
-    final list = Community.openTripsFor(destination: filterDest, scope: filterScope);
+    final list = openToAll
+        ? Community.openTripsFor()
+        : Community.openTripsFor(destination: filterDest, scope: filterScope);
     final myOpen = app.trips.where((t) => t.openToStrangers && t.joinCode != null).toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Stranger trips · join by URL', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+        const Text('Open to all · any → any', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
         const SizedBox(height: 4),
-        const Text('Post or paste a TripBro join link (JoinMyTrip / Worldoh style). Hosts approve seats — never send money to strangers.',
+        const Text('Join or publish a stranger trip from any starting city to any destination.',
             style: TextStyle(color: Brand.muted)),
         const SizedBox(height: 12),
         SectionCard(
@@ -176,7 +359,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 }
                 final post = Community.openTripByCode(code);
                 if (post == null) {
-                  // Still record interest for user-published codes
                   await app.requestJoin(code);
                   if (!mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(

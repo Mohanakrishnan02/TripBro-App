@@ -7,6 +7,14 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import '../firebase_options.dart';
 
+class AuthProfileSnapshot {
+  const AuthProfileSnapshot({this.name = '', this.email = '', this.photoUrl = '', this.phone = ''});
+  final String name;
+  final String email;
+  final String photoUrl;
+  final String phone;
+}
+
 /// Firebase-backed auth for phone OTP, email/password, and Google.
 class AuthService extends ChangeNotifier {
   bool initialized = false;
@@ -17,6 +25,18 @@ class AuthService extends ChangeNotifier {
   StreamSubscription<User?>? _sub;
 
   bool get isSignedIn => user != null;
+
+  AuthProfileSnapshot get profileSnapshot {
+    final u = user;
+    if (u == null) return const AuthProfileSnapshot();
+    final digits = (u.phoneNumber ?? '').replaceAll(RegExp(r'\D'), '');
+    return AuthProfileSnapshot(
+      name: u.displayName?.trim() ?? '',
+      email: u.email?.trim() ?? '',
+      photoUrl: u.photoURL?.trim() ?? '',
+      phone: digits.length >= 10 ? digits.substring(digits.length - 10) : '',
+    );
+  }
 
   Future<void> init() async {
     if (initialized) return;
@@ -84,6 +104,7 @@ class AuthService extends ChangeNotifier {
     }
     final credential = PhoneAuthProvider.credential(verificationId: id, smsCode: smsCode.trim());
     await FirebaseAuth.instance.signInWithCredential(credential);
+    await _refreshUser();
   }
 
   Future<void> signInWithEmail({required String email, required String password}) async {
@@ -92,6 +113,7 @@ class AuthService extends ChangeNotifier {
       email: email.trim(),
       password: password,
     );
+    await _refreshUser();
   }
 
   Future<void> createAccountWithEmail({required String email, required String password}) async {
@@ -100,6 +122,7 @@ class AuthService extends ChangeNotifier {
       email: email.trim(),
       password: password,
     );
+    await _refreshUser();
   }
 
   Future<void> sendPasswordReset(String email) async {
@@ -107,7 +130,8 @@ class AuthService extends ChangeNotifier {
     await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
   }
 
-  Future<void> signInWithGoogle() async {
+  /// Signs in with Google and returns name/email/photo from Google + Firebase.
+  Future<AuthProfileSnapshot> signInWithGoogle() async {
     _ensureReady();
     final account = await GoogleSignIn.instance.authenticate();
     final idToken = account.authentication.idToken;
@@ -115,7 +139,32 @@ class AuthService extends ChangeNotifier {
       throw Exception('Google sign-in did not return an ID token.');
     }
     final credential = GoogleAuthProvider.credential(idToken: idToken);
-    await FirebaseAuth.instance.signInWithCredential(credential);
+    final result = await FirebaseAuth.instance.signInWithCredential(credential);
+    await result.user?.reload();
+    user = FirebaseAuth.instance.currentUser;
+    notifyListeners();
+
+    final snap = AuthProfileSnapshot(
+      name: (user?.displayName?.trim().isNotEmpty == true)
+          ? user!.displayName!.trim()
+          : (account.displayName?.trim() ?? ''),
+      email: (user?.email?.trim().isNotEmpty == true) ? user!.email!.trim() : account.email,
+      photoUrl: (user?.photoURL?.trim().isNotEmpty == true)
+          ? user!.photoURL!.trim()
+          : (account.photoUrl ?? ''),
+      phone: profileSnapshot.phone,
+    );
+
+    // Persist Google display name onto Firebase profile when missing.
+    if ((user?.displayName == null || user!.displayName!.trim().isEmpty) && snap.name.isNotEmpty) {
+      try {
+        await user!.updateDisplayName(snap.name);
+        await user!.reload();
+        user = FirebaseAuth.instance.currentUser;
+      } catch (_) {}
+    }
+    notifyListeners();
+    return snap;
   }
 
   Future<void> updateDisplayName(String name) async {
@@ -137,6 +186,12 @@ class AuthService extends ChangeNotifier {
     user = null;
     verificationId = null;
     forceResendingToken = null;
+    notifyListeners();
+  }
+
+  Future<void> _refreshUser() async {
+    await FirebaseAuth.instance.currentUser?.reload();
+    user = FirebaseAuth.instance.currentUser;
     notifyListeners();
   }
 
