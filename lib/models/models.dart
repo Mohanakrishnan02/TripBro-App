@@ -393,6 +393,7 @@ class UserProfile {
   List<String> interests;
   bool openToBuddies;
   String homeCity; // nearest / chosen starting city
+  bool permissionsAsked; // location / contacts / phone / SMS gate completed
   UserProfile({
     this.uid = '',
     this.name = '',
@@ -407,6 +408,7 @@ class UserProfile {
     List<String>? interests,
     this.openToBuddies = true,
     this.homeCity = '',
+    this.permissionsAsked = false,
   }) : interests = interests ?? [];
 
   /// Full fetch before home: name + SOS contact required.
@@ -431,6 +433,7 @@ class UserProfile {
         'interests': interests,
         'openToBuddies': openToBuddies,
         'homeCity': homeCity,
+        'permissionsAsked': permissionsAsked,
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
@@ -447,5 +450,6 @@ class UserProfile {
         interests: ((j['interests'] as List?) ?? const []).cast<String>(),
         openToBuddies: (j['openToBuddies'] as bool?) ?? true,
         homeCity: (j['homeCity'] as String?) ?? '',
+        permissionsAsked: (j['permissionsAsked'] as bool?) ?? false,
       );
 }

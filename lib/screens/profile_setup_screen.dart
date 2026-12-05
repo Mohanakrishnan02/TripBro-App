@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
 import '../services/auth_service.dart';
+import '../services/permissions_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
@@ -158,6 +159,23 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             const SizedBox(height: 8),
             const Text('SOS contact (required)', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
             const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final picked = await PermissionsService.pickSosContact();
+                      if (picked == null || !mounted) return;
+                      final (n, ph) = picked;
+                      setState(() {
+                        if (n.isNotEmpty) eName.text = n;
+                        if (ph.length == 10) ePhone.text = ph;
+                        error = ph.length == 10 ? null : 'Contact has no valid 10-digit mobile — type it below';
+                      });
+                    },
+              icon: const Icon(Icons.contacts_outlined),
+              label: const Text('Pick SOS from contacts'),
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: eName,
               enabled: !busy,
@@ -185,7 +203,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             ),
             const SizedBox(height: 12),
             const WarnBox(
-              'Required once: name + SOS. After this, Plan / Discover / Bro Circle open with your profile filled.',
+              'Required once: name + SOS. Next you’ll allow location, contacts, call and SMS — then TripBro opens.',
               icon: Icons.info_outline,
               color: Brand.teal,
             ),

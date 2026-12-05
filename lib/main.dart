@@ -10,6 +10,7 @@ import 'screens/bro_bot_screen.dart';
 import 'screens/discover_screen.dart';
 import 'screens/me_screen.dart';
 import 'screens/plan_screen.dart';
+import 'screens/permissions_screen.dart';
 import 'screens/profile_setup_screen.dart';
 import 'screens/trips_screen.dart';
 import 'services/auth_service.dart';
@@ -132,7 +133,12 @@ class _GateState extends State<_Gate> {
       return const ProfileSetupScreen();
     }
 
-    if (auth.isSignedIn && app.profile.isComplete) {
+    // After profile: ask location / contacts / phone / SMS before home.
+    if (auth.isSignedIn && app.profile.isComplete && !app.profile.permissionsAsked) {
+      return const PermissionsScreen();
+    }
+
+    if (auth.isSignedIn && app.profile.isComplete && app.profile.permissionsAsked) {
       return HomeShell(pendingJoin: app.pendingJoinCode != null);
     }
 

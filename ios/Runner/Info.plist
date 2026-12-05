@@ -53,6 +53,8 @@
 	<string>TripBro uses your location to show famous places near you and set your starting city.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>TripBro uses your location to show famous places near you and set your starting city.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>TripBro needs contacts so you can pick an SOS emergency contact from your phonebook.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
