@@ -460,44 +460,96 @@ class _PlanScreenState extends State<PlanScreen> {
   Widget _spots() {
     final d = dest!;
     final app = context.watch<AppState>();
+    final favorites = d.spots.where((s) => app.isSpotSaved(s.id)).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('${d.name} · ${d.tagline}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
-      Text('Best season: ${d.bestSeason}', style: const TextStyle(color: Brand.muted)),
+      Text('${d.name} · spots nearby', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+      Text('${d.tagline} · Best season: ${d.bestSeason}', style: const TextStyle(color: Brand.muted)),
+      const SizedBox(height: 8),
+      const Text('Tap a card to add it to your itinerary. Use ♥ to save a favorite for later (Discover → Saved).',
+          style: TextStyle(color: Brand.muted, fontSize: 13)),
+      if (favorites.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        const Text('Your favorites here', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Brand.ink)),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (final s in favorites)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    avatar: const Icon(Icons.favorite, size: 16, color: Brand.coral),
+                    label: Text(s.name),
+                    selected: spotIds.contains(s.id),
+                    onSelected: (_) => setState(() {
+                      if (spotIds.contains(s.id)) {
+                        spotIds.remove(s.id);
+                      } else {
+                        spotIds.add(s.id);
+                      }
+                    }),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
       const SizedBox(height: 12),
       for (final s in d.spots)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: Stack(children: [
-            SelectableCard(
-              selected: spotIds.contains(s.id),
-              onTap: () => setState(() => spotIds.contains(s.id) ? spotIds.remove(s.id) : spotIds.add(s.id)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(child: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-                  Pill(s.feeLabel, color: s.fee == null ? Brand.teal : Brand.coral),
-                ]),
-                const SizedBox(height: 4),
-                Text(s.blurb, style: const TextStyle(color: Brand.muted)),
-                if (s.groundRule != null) ...[
-                  const SizedBox(height: 6),
-                  Text('ℹ️ ${s.groundRule}', style: const TextStyle(fontSize: 13)),
-                ],
+          child: SelectableCard(
+            selected: spotIds.contains(s.id),
+            onTap: () => setState(() => spotIds.contains(s.id) ? spotIds.remove(s.id) : spotIds.add(s.id)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+                Pill(s.feeLabel, color: s.fee == null ? Brand.teal : Brand.coral),
+              ]),
+              const SizedBox(height: 4),
+              Text(s.blurb, style: const TextStyle(color: Brand.muted)),
+              if (s.groundRule != null) ...[
+                const SizedBox(height: 6),
+                Text('ℹ️ ${s.groundRule}', style: const TextStyle(fontSize: 13)),
+              ],
+              const SizedBox(height: 8),
+              Row(children: [
+                TextButton.icon(
+                  onPressed: () async {
+                    final wasSaved = app.isSpotSaved(s.id);
+                    await app.toggleSpotWishlist(s.id);
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(wasSaved ? 'Removed ${s.name} from favorites' : 'Saved ${s.name} to favorites'),
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  icon: Icon(
+                    app.isSpotSaved(s.id) ? Icons.favorite : Icons.favorite_border,
+                    color: Brand.coral,
+                    size: 18,
+                  ),
+                  label: Text(
+                    app.isSpotSaved(s.id) ? 'Favorited' : 'Favorite',
+                    style: const TextStyle(color: Brand.coral, fontWeight: FontWeight.w700),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: Brand.coral,
+                  ),
+                ),
                 if (spotIds.contains(s.id)) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(width: 8),
                   Text('Stop #${spotIds.indexOf(s.id) + 1}', style: const TextStyle(color: Brand.coral, fontWeight: FontWeight.w800)),
                 ],
               ]),
-            ),
-            Positioned(
-              right: 8,
-              top: 8,
-              child: IconButton(
-                visualDensity: VisualDensity.compact,
-                onPressed: () => app.toggleSpotWishlist(s.id),
-                icon: Icon(app.isSpotSaved(s.id) ? Icons.favorite : Icons.favorite_border, color: Brand.coral, size: 20),
-              ),
-            ),
-          ]),
+            ]),
+          ),
         ),
       if (d.permits.isNotEmpty) ...[
         const SizedBox(height: 4),
@@ -584,37 +636,51 @@ class _PlanScreenState extends State<PlanScreen> {
         for (final s in ranked)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Stack(children: [
-              SelectableCard(
-                selected: stayId == s.id && volunteerGigId == null,
-                onTap: () => setState(() {
-                  stayId = s.id;
-                  volunteerGigId = null;
-                }),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${s.type.emoji} ${s.name}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                  Text(s.area, style: const TextStyle(color: Brand.muted)),
-                  const SizedBox(height: 6),
-                  Wrap(spacing: 6, runSpacing: 6, children: [
-                    Pill('${rupees(s.pricePerNight)}/night', color: Brand.coral),
-                    Pill('★ ${s.rating} (${s.reviewCount})', color: Brand.ink),
-                    Pill('Covers ${s.covers.intersection(sel).length}/${sel.length} spots'),
-                    if (s.freeCancellation) const Pill('Free cancellation', color: Brand.teal),
-                    for (final v in s.vibes) Pill(v),
-                    for (final a in s.amenities.take(3)) Pill(a),
-                  ]),
+            child: SelectableCard(
+              selected: stayId == s.id && volunteerGigId == null,
+              onTap: () => setState(() {
+                stayId = s.id;
+                volunteerGigId = null;
+              }),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${s.type.emoji} ${s.name}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                Text(s.area, style: const TextStyle(color: Brand.muted)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  Pill('${rupees(s.pricePerNight)}/night', color: Brand.coral),
+                  Pill('★ ${s.rating} (${s.reviewCount})', color: Brand.ink),
+                  Pill('Covers ${s.covers.intersection(sel).length}/${sel.length} spots'),
+                  if (s.freeCancellation) const Pill('Free cancellation', color: Brand.teal),
+                  for (final v in s.vibes) Pill(v),
+                  for (final a in s.amenities.take(3)) Pill(a),
                 ]),
-              ),
-              Positioned(
-                right: 8,
-                top: 8,
-                child: IconButton(
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => app.toggleStayWishlist(s.id),
-                  icon: Icon(app.isStaySaved(s.id) ? Icons.favorite : Icons.favorite_border, color: Brand.coral, size: 20),
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  onPressed: () async {
+                    final wasSaved = app.isStaySaved(s.id);
+                    await app.toggleStayWishlist(s.id);
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(wasSaved ? 'Removed ${s.name} from favorites' : 'Saved ${s.name} to favorites')),
+                    );
+                  },
+                  icon: Icon(
+                    app.isStaySaved(s.id) ? Icons.favorite : Icons.favorite_border,
+                    color: Brand.coral,
+                    size: 18,
+                  ),
+                  label: Text(
+                    app.isStaySaved(s.id) ? 'Favorited' : 'Favorite stay',
+                    style: const TextStyle(color: Brand.coral, fontWeight: FontWeight.w700),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: Brand.coral,
+                  ),
                 ),
-              ),
-            ]),
+              ]),
+            ),
           ),
       OutlinedButton.icon(
         onPressed: () => DeepLinks.open(context, DeepLinks.hotels(d.name, range!.start, range!.end)),

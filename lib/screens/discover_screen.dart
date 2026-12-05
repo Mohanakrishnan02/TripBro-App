@@ -67,7 +67,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             child: SegmentedButton<String>(
               segments: const [
                 ButtonSegment(value: 'open', label: Text('Open trips'), icon: Icon(Icons.link)),
-                ButtonSegment(value: 'circle', label: Text('Circle'), icon: Icon(Icons.groups_outlined)),
+                ButtonSegment(value: 'circle', label: Text('Bro Circle'), icon: Icon(Icons.groups_outlined)),
                 ButtonSegment(value: 'impact', label: Text('Impact'), icon: Icon(Icons.volunteer_activism_outlined)),
                 ButtonSegment(value: 'saved', label: Text('Saved'), icon: Icon(Icons.favorite_outline)),
               ],
@@ -285,21 +285,37 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Widget _circle(AppState app) {
-    final list = Community.buddiesFor(filterDest);
+    final tripDests = app.trips
+        .where((t) => t.status != 'past')
+        .map((t) => t.to)
+        .where((to) => to.trim().isNotEmpty)
+        .toSet();
+    final preferred = filterDest ?? (tripDests.length == 1 ? tripDests.first : null);
+    final list = Community.buddiesFor(preferred);
+    final matched = preferred == null
+        ? list
+        : [
+            ...list.where((b) => b.goingTo.toLowerCase() == preferred.toLowerCase()),
+            ...list.where((b) => b.goingTo.toLowerCase() != preferred.toLowerCase()),
+          ];
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Travellers going your way', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+        const Text('Bro Circle', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
         const SizedBox(height: 4),
-        const Text('Travel Buddy–style matching, offline demo. Wave to save interest — real chat needs the TripBro API.',
-            style: TextStyle(color: Brand.muted)),
+        Text(
+          preferred == null
+              ? 'Travellers going your way — wave hello or invite them on WhatsApp.'
+              : 'Showing buddies for $preferred first. Change the filter chips above to explore other cities.',
+          style: const TextStyle(color: Brand.muted),
+        ),
         const SizedBox(height: 8),
         const WarnBox('Safety first: meet in public, never send money to a stranger, and use 112 if anything feels off.',
             icon: Icons.shield_outlined, color: Brand.teal),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('I\'m open to travel buddies', style: TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(app.profile.openToBuddies ? 'Others can see you\'re looking for company' : 'Hidden from Bro Circle'),
+          subtitle: Text(app.profile.openToBuddies ? 'Visible in Bro Circle' : 'Hidden from Bro Circle'),
           value: app.profile.openToBuddies,
           activeThumbColor: Brand.coral,
           onChanged: (v) {
@@ -307,38 +323,62 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             app.saveProfile(app.profile);
           },
         ),
-        const SizedBox(height: 8),
-        if (list.isEmpty)
-          const SectionCard(child: Text('No buddies for this destination yet — try All India or another city.'))
+        if (tripDests.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              const Text('Your trips:', style: TextStyle(fontWeight: FontWeight.w700, color: Brand.muted)),
+              for (final d in tripDests)
+                ActionChip(
+                  label: Text(d),
+                  onPressed: () => setState(() => filterDest = d),
+                  backgroundColor: preferred == d ? Brand.coral.withValues(alpha: 0.15) : null,
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (matched.isEmpty)
+          const SectionCard(child: Text('No buddies for this destination yet — try All places or another city.'))
         else
-          for (final b in list) ...[
-            _buddyCard(app, b),
+          for (final b in matched) ...[
+            _buddyCard(app, b, highlightDest: preferred),
             const SizedBox(height: 10),
           ],
       ],
     );
   }
 
-  Widget _buddyCard(AppState app, BroBuddy b) {
+  Widget _buddyCard(AppState app, BroBuddy b, {String? highlightDest}) {
     final waved = app.hasWaved(b.id);
+    final matchesTrip = highlightDest != null && b.goingTo.toLowerCase() == highlightDest.toLowerCase();
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (matchesTrip)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Pill('Matches your trip', color: Brand.coral),
+          ),
         Row(children: [
           CircleAvatar(
-            backgroundColor: Brand.ink,
-            child: Text(b.name.isEmpty ? '?' : b.name[0], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+            radius: 24,
+            backgroundColor: matchesTrip ? Brand.coral : Brand.ink,
+            child: Text(b.name.isEmpty ? '?' : b.name[0], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text(b.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                Flexible(child: Text(b.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
                 if (b.verified) ...[
                   const SizedBox(width: 6),
                   const Icon(Icons.verified, size: 16, color: Brand.teal),
                 ],
               ]),
-              Text('${b.fromCity} → ${b.goingTo} · ${b.windowLabel}', style: const TextStyle(color: Brand.muted)),
+              Text('${b.fromCity} → ${b.goingTo}', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w600)),
+              Text(b.windowLabel, style: const TextStyle(color: Brand.muted, fontSize: 12)),
             ]),
           ),
         ]),
@@ -359,14 +399,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       await app.waveBuddy(b.id);
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Waved at ${b.name}. When the API is live, they\'ll get a ping.')),
+                        SnackBar(content: Text('Waved at ${b.name}. They\'ll see it when chat goes live.')),
                       );
                     },
               child: Text(waved ? 'Waved ✓' : 'Wave hello'),
             ),
           ),
           const SizedBox(width: 8),
-          OutlinedButton(
+          OutlinedButton.icon(
             onPressed: () => DeepLinks.open(
               context,
               DeepLinks.whatsapp(
@@ -377,7 +417,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 ),
               ),
             ),
-            child: const Text('Share invite'),
+            icon: const Icon(Icons.chat, size: 18),
+            label: const Text('WhatsApp'),
           ),
         ]),
       ]),

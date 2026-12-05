@@ -5,6 +5,7 @@ import '../core/theme.dart';
 import '../services/auth_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import '../widgets/google_logo.dart';
 
 /// Welcome: logo + three intro cards, then Continue.
 class WelcomeScreen extends StatefulWidget {
@@ -432,10 +433,22 @@ class _SignInScreenState extends State<SignInScreen> {
               Expanded(child: Divider()),
             ]),
             const SizedBox(height: 16),
-            OutlinedButton.icon(
+            OutlinedButton(
               onPressed: busy || !authReady ? null : _google,
-              icon: const Icon(Icons.g_mobiledata, size: 28),
-              label: const Text('Continue with Google'),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Brand.ink,
+                side: const BorderSide(color: Brand.border),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  GoogleLogo(size: 20),
+                  SizedBox(width: 12),
+                  Text('Continue with Google', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                ],
+              ),
             ),
           ],
           const SizedBox(height: 24),
