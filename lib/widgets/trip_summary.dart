@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../core/theme.dart';
 import '../data/catalog.dart';
 import '../models/models.dart';
+import '../data/community.dart';
 import '../services/cost_sheet.dart';
 import '../services/deep_links.dart';
 import '../services/india_intel.dart';
@@ -26,6 +27,8 @@ class TripSummary extends StatelessWidget {
     final stay = dest?.stays.where((s) => s.id == plan.stayId).firstOrNull;
     final rental = dest?.rentals.where((r) => r.name == plan.rentalName).firstOrNull;
     final trainNote = IndiaIntel.trainWindowNote(plan);
+    final gig = Community.volunteers.where((g) => g.id == plan.volunteerGigId).firstOrNull;
+    final overBudget = plan.budgetCap != null && cost.total > plan.budgetCap!;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -38,11 +41,27 @@ class TripSummary extends StatelessWidget {
                 style: const TextStyle(color: Brand.muted)),
             const SizedBox(height: 12),
             _line(Icons.place_outlined, spots.isEmpty ? 'No spots selected' : spots.map((s) => s.name).join(' → ')),
-            _line(Icons.hotel_outlined, stay == null ? 'No stay selected' : '${stay.name} · ${rupees(stay.pricePerNight)}/night'),
+            _line(
+              Icons.hotel_outlined,
+              gig != null
+                  ? 'Bro Impact · ${gig.host} (stay covered)'
+                  : stay == null
+                      ? 'No stay selected'
+                      : '${stay.type.emoji} ${stay.name} · ${rupees(stay.pricePerNight)}/night',
+            ),
             _line(Icons.two_wheeler_outlined,
                 rental == null ? 'Public transport / autos' : '${rental.name} · ${rupees(rental.daily)}/day'),
+            _line(Icons.public, '${plan.scope.emoji} ${plan.scope.label}'),
+            if (plan.lookingForBuddies) _line(Icons.groups_outlined, 'Open to Bro Circle travel buddies'),
+            if (plan.openToStrangers && plan.shareUrl != null)
+              _line(Icons.link, 'Stranger trip · ${plan.openSeats} seats · ${plan.shareUrl}'),
+            if (plan.budgetCap != null) _line(Icons.savings_outlined, 'Budget cap ${rupees(plan.budgetCap!)}'),
           ]),
         ),
+        if (overBudget) ...[
+          const SizedBox(height: 12),
+          WarnBox('Estimate ${rupees(cost.total)} is over your ${rupees(plan.budgetCap!)} cap — trim stays, switch to Bro Impact, or raise the cap.'),
+        ],
         if (trainNote != null) ...[const SizedBox(height: 12), WarnBox(trainNote, icon: Icons.train_outlined, color: Brand.teal)],
         const SizedBox(height: 12),
         SectionCard(
@@ -168,14 +187,25 @@ class TripActions extends StatelessWidget {
     final text = '🚌 ${plan.from} → ${plan.to} (${DateFormat('d MMM').format(plan.start)} – ${DateFormat('d MMM').format(plan.end)})\n'
         'Total ~${rupees(cost.total)} · ${rupees(cost.perPerson)} per person for ${plan.groupSize}.\n'
         'Planned with TripBro — Tickets, Stays & Trails, Sorted by Bro.';
+    final join = plan.shareUrl;
+    final openText = join == null
+        ? text
+        : '$text\n\n🤝 Open stranger trip — ${plan.openSeats} seats left\nJoin: $join';
     return Column(children: [
       FilledButton.icon(onPressed: onPdf, icon: const Icon(Icons.picture_as_pdf_outlined), label: const Text('Itinerary PDF — share')),
       const SizedBox(height: 10),
       OutlinedButton.icon(
-        onPressed: () => DeepLinks.open(context, DeepLinks.whatsapp(text)),
+        onPressed: () => DeepLinks.open(context, DeepLinks.whatsapp(openText)),
         icon: const Icon(Icons.chat_outlined),
-        label: const Text('Send Bro Share on WhatsApp'),
+        label: Text(join != null ? 'Share join URL on WhatsApp' : 'Send Bro Share on WhatsApp'),
       ),
+      if (join != null) ...[
+        const SizedBox(height: 10),
+        SelectableText(join, style: const TextStyle(color: Brand.teal, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        const Text('Post this URL anywhere — strangers can request a seat from Discover → Open trips.',
+            style: TextStyle(color: Brand.muted, fontSize: 12)),
+      ],
     ]);
   }
 }

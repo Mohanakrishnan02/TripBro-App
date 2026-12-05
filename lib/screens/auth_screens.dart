@@ -19,9 +19,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   int page = 0;
 
   static const cards = [
-    ('🎫', 'Tickets', 'Train, bus, flight or self-drive — pre-filled links to IRCTC, redBus & more, with Tatkal reminders.'),
-    ('🏡', 'Stays', 'One common base, ranked by the spots you pick and your budget.'),
-    ('📄', 'Itinerary PDF', 'A day-wise plan with costs, permits and Bro Share — send it on WhatsApp.'),
+    ('🇮🇳', 'India + international', 'Budget & solo trips across India and nearby countries — flights, hostels, caps.'),
+    ('🏡', 'Stays & Impact', 'Hostel filters, free cancel — or Bro Impact skill-for-stay like Volunteer Yatra.'),
+    ('🔗', 'Stranger trips', 'Publish a join URL, post it anywhere, and let new travellers request a seat safely.'),
   ];
 
   @override
@@ -37,8 +37,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       backgroundColor: Brand.ink,
       body: SafeArea(
         child: Column(children: [
-          const SizedBox(height: 32),
-          const Wordmark(size: 44, tripColor: Colors.white),
+          const SizedBox(height: 24),
+          const BrandMark(size: 96),
+          const SizedBox(height: 12),
+          const Wordmark(size: 40, tripColor: Colors.white, broColor: Brand.teal, showEyebrow: true),
           const SizedBox(height: 6),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 32),
@@ -159,8 +161,10 @@ class _SignInScreenState extends State<SignInScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(24), children: [
-          const SizedBox(height: 24),
-          const Wordmark(size: 40),
+          const SizedBox(height: 16),
+          const BrandMark(size: 72),
+          const SizedBox(height: 12),
+          const Wordmark(size: 36, showEyebrow: true),
           const SizedBox(height: 4),
           const Text(Brand.tagline, style: TextStyle(color: Brand.muted)),
           const SizedBox(height: 32),

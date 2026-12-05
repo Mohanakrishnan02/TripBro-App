@@ -4,13 +4,14 @@ import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
 import '../data/catalog.dart';
+import '../data/community.dart';
 import '../models/models.dart';
 import '../services/deep_links.dart';
 import '../services/india_intel.dart';
+import '../services/pdf_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 import '../widgets/trip_summary.dart';
-import '../services/pdf_service.dart';
 
 /// Plan tab: Details → Transit → Spots → Stays → Food → Rentals → Summary.
 class PlanScreen extends StatefulWidget {
@@ -38,6 +39,15 @@ class _PlanScreenState extends State<PlanScreen> {
   bool booked = false;
   final pnr = TextEditingController();
   String? draftId;
+  int? budgetCap;
+  bool lookingForBuddies = false;
+  String? volunteerGigId;
+  StayType? stayTypeFilter;
+  bool freeCancelOnly = false;
+  TripScope scope = TripScope.india;
+  bool openToStrangers = false;
+  int openSeats = 2;
+  String? joinCode;
 
   Destination? get dest => to == null ? null : Catalog.destinationByName(to!);
 
@@ -55,10 +65,17 @@ class _PlanScreenState extends State<PlanScreen> {
       spotIds.addAll(r.spotIds);
       stayId = r.stayId;
       rentalName = r.rentalName;
-      rentalAnswered = r.rentalName != null || r.stayId != null;
+      rentalAnswered = r.rentalName != null || r.stayId != null || r.volunteerGigId != null;
       booked = r.alreadyBooked;
       pnr.text = r.pnr ?? '';
-      step = r.stayId != null ? 5 : (r.spotIds.isNotEmpty ? 3 : 1);
+      budgetCap = r.budgetCap;
+      lookingForBuddies = r.lookingForBuddies;
+      volunteerGigId = r.volunteerGigId;
+      scope = r.scope;
+      openToStrangers = r.openToStrangers;
+      openSeats = r.openSeats == 0 ? 2 : r.openSeats;
+      joinCode = r.joinCode;
+      step = (r.stayId != null || r.volunteerGigId != null) ? 5 : (r.spotIds.isNotEmpty ? 3 : 1);
     }
   }
 
@@ -72,6 +89,11 @@ class _PlanScreenState extends State<PlanScreen> {
 
   TripPlan buildPlan({bool confirmed = false}) {
     draftId ??= DateTime.now().microsecondsSinceEpoch.toString();
+    if (openToStrangers) {
+      joinCode ??=
+          '${to!.replaceAll(RegExp(r'[^A-Za-z]'), '').toUpperCase().padRight(3, 'X').substring(0, 3)}'
+          '${draftId!.hashCode.abs() % 900 + 100}';
+    }
     return TripPlan(
       id: draftId!,
       from: from!,
@@ -80,12 +102,19 @@ class _PlanScreenState extends State<PlanScreen> {
       end: range!.end,
       mode: mode,
       spotIds: List.of(spotIds),
-      stayId: stayId,
+      stayId: volunteerGigId != null ? null : stayId,
       rentalName: rentalName,
       groupSize: group,
       confirmed: confirmed,
       alreadyBooked: booked,
       pnr: pnr.text.trim().isEmpty ? null : pnr.text.trim(),
+      budgetCap: budgetCap,
+      volunteerGigId: volunteerGigId,
+      lookingForBuddies: lookingForBuddies || openToStrangers,
+      scope: scope,
+      openToStrangers: openToStrangers,
+      joinCode: openToStrangers ? joinCode : null,
+      openSeats: openToStrangers ? openSeats : 0,
     );
   }
 
@@ -103,7 +132,7 @@ class _PlanScreenState extends State<PlanScreen> {
       case 2:
         return spotIds.isEmpty ? 'Select at least one spot' : null;
       case 3:
-        return stayId == null ? 'Choose a stay' : null;
+        return (stayId == null && volunteerGigId == null) ? 'Choose a stay or a Bro Impact gig' : null;
       case 5:
         return rentalAnswered ? null : 'Tell us if you need a bike/car';
       default:
@@ -145,6 +174,15 @@ class _PlanScreenState extends State<PlanScreen> {
       pnr.clear();
       draftId = null;
       group = 1;
+      budgetCap = null;
+      lookingForBuddies = false;
+      volunteerGigId = null;
+      stayTypeFilter = null;
+      freeCancelOnly = false;
+      scope = TripScope.india;
+      openToStrangers = false;
+      openSeats = 2;
+      joinCode = null;
     });
   }
 
@@ -201,19 +239,39 @@ class _PlanScreenState extends State<PlanScreen> {
   Widget _details() {
     final df = DateFormat('d MMM yyyy');
     final fromOptions = Catalog.origins.map((c) => c.name).toList();
-    final toOptions = Catalog.destinations.map((d) => d.name).toList();
+    final scopedDests = Catalog.byScope(scope);
+    final toOptions = scopedDests.map((d) => d.name).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Where are you off to? 🇮🇳', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
+      const Text('Where are you off to?', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Brand.ink)),
       const SizedBox(height: 4),
-      const Text('Domestic trips only — we sort the rest.', style: TextStyle(color: Brand.muted)),
+      const Text('Pan-India and international — built for budget & solo trips.', style: TextStyle(color: Brand.muted)),
+      const SizedBox(height: 12),
+      SegmentedButton<TripScope>(
+        segments: [
+          for (final s in TripScope.values) ButtonSegment(value: s, label: Text('${s.emoji} ${s.label}')),
+        ],
+        selected: {scope},
+        onSelectionChanged: (v) => setState(() {
+          scope = v.first;
+          if (to != null && Catalog.destinationByName(to!)?.scope != scope) {
+            to = null;
+            spotIds.clear();
+            stayId = null;
+            volunteerGigId = null;
+            rentalName = null;
+            rentalAnswered = false;
+          }
+          if (scope == TripScope.international && mode != TravelMode.flight) mode = TravelMode.flight;
+        }),
+      ),
       const SizedBox(height: 16),
       _pickerField('From', from, Icons.trip_origin, () async {
-        final v = await _pickOne('From', [...fromOptions, ...toOptions.where((t) => !fromOptions.contains(t))]);
+        final v = await _pickOne('From', [...fromOptions, ...Catalog.destinations.map((d) => d.name).where((t) => !fromOptions.contains(t))]);
         if (v != null) setState(() => from = v);
       }),
       const SizedBox(height: 12),
       _pickerField('To', to, Icons.place, () async {
-        final v = await _pickOne('To', toOptions);
+        final v = await _pickOne('To · ${scope.label}', toOptions);
         if (v != null) {
           setState(() {
             if (to != v) {
@@ -221,6 +279,7 @@ class _PlanScreenState extends State<PlanScreen> {
               stayId = null;
               rentalName = null;
               rentalAnswered = false;
+              volunteerGigId = null;
             }
             to = v;
           });
@@ -261,6 +320,52 @@ class _PlanScreenState extends State<PlanScreen> {
         Text('$group', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         IconButton(onPressed: group < 20 ? () => setState(() => group++) : null, icon: const Icon(Icons.add_circle_outline)),
       ]),
+      const SizedBox(height: 12),
+      const Text('Budget cap (optional)', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+      const SizedBox(height: 4),
+      const Text('Like Booking.com / Airbnb filters — we flag the summary if the estimate crosses your cap.',
+          style: TextStyle(color: Brand.muted, fontSize: 13)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final cap in [5000, 10000, 20000, 35000, 50000])
+          ChoiceChip(
+            label: Text(rupees(cap)),
+            selected: budgetCap == cap,
+            onSelected: (_) => setState(() => budgetCap = budgetCap == cap ? null : cap),
+            selectedColor: Brand.ink,
+            labelStyle: TextStyle(color: budgetCap == cap ? Colors.white : Brand.ink, fontWeight: FontWeight.w700),
+            checkmarkColor: Colors.white,
+          ),
+      ]),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Find travel buddies for this trip', style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: const Text('Shows matching Bro Circle travellers on Discover'),
+        value: lookingForBuddies,
+        activeThumbColor: Brand.coral,
+        onChanged: (v) => setState(() => lookingForBuddies = v),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Open as stranger trip (share URL)', style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: const Text('Like JoinMyTrip / Worldoh — post a public join link so strangers can request a seat'),
+        value: openToStrangers,
+        activeThumbColor: Brand.coral,
+        onChanged: (v) => setState(() {
+          openToStrangers = v;
+          if (v) lookingForBuddies = true;
+        }),
+      ),
+      if (openToStrangers) ...[
+        Row(children: [
+          const Expanded(child: Text('Open seats', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink))),
+          IconButton(onPressed: openSeats > 1 ? () => setState(() => openSeats--) : null, icon: const Icon(Icons.remove_circle_outline)),
+          Text('$openSeats', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          IconButton(onPressed: openSeats < 8 ? () => setState(() => openSeats++) : null, icon: const Icon(Icons.add_circle_outline)),
+        ]),
+        const WarnBox('Anyone with your TripBro join URL can request a seat. Meet in public, never send money to strangers.',
+            icon: Icons.shield_outlined, color: Brand.teal),
+      ],
     ]);
   }
 
@@ -295,21 +400,26 @@ class _PlanScreenState extends State<PlanScreen> {
       const Text('TripBro doesn\'t book for you — pick any option below and we\'ll open it pre-filled.', style: TextStyle(color: Brand.muted)),
       const SizedBox(height: 16),
       if (note != null) ...[WarnBox(note, icon: Icons.schedule, color: Brand.teal), const SizedBox(height: 12)],
-      if (mode == TravelMode.train && destCity?.stationCode == null)
+      if (scope == TripScope.international) ...[
+        const WarnBox('International leg — verify visa / passport rules before you pay. TripBro opens booking sites; it never books for you.',
+            icon: Icons.public, color: Brand.teal),
+        const SizedBox(height: 12),
+      ],
+      if (mode == TravelMode.train && destCity?.stationCode == null && scope == TripScope.india)
         const Padding(padding: EdgeInsets.only(bottom: 12), child: WarnBox('This destination has no rail head — take a train to the nearest city, then a bus/cab.')),
-      if (mode == TravelMode.train) ...[
+      if (mode == TravelMode.train && scope == TripScope.india) ...[
         _linkTile('ConfirmTkt — trains', 'Live availability for $f → $t', Icons.train, DeepLinks.confirmTkt(f, t, d)),
         _linkTile('IRCTC', 'Official booking', Icons.confirmation_number_outlined, DeepLinks.irctc()),
       ],
-      if (mode == TravelMode.bus || mode == TravelMode.train)
+      if ((mode == TravelMode.bus || mode == TravelMode.train) && scope == TripScope.india)
         _linkTile('redBus — buses', 'Overnight and day buses', Icons.directions_bus, DeepLinks.redBus(f, t, d)),
-      if (mode == TravelMode.flight) _linkTile('Flights', 'Compare fares on Google Flights', Icons.flight, DeepLinks.flights(f, t, d)),
-      if (mode == TravelMode.selfDrive) ...[
+      if (mode == TravelMode.flight || scope == TripScope.international)
+        _linkTile('Flights', 'Compare fares on Google Flights', Icons.flight, DeepLinks.flights(f, t, d)),
+      if (mode == TravelMode.selfDrive && scope == TripScope.india)
         _linkTile('Route on Google Maps', 'Check the road and tolls', Icons.map_outlined, DeepLinks.mapsRoute(f, t)),
-        if (dest?.permits.isNotEmpty ?? false) ...[
-          const SizedBox(height: 8),
-          for (final p in dest!.permits) Padding(padding: const EdgeInsets.only(bottom: 8), child: WarnBox(p)),
-        ],
+      if (dest?.permits.isNotEmpty ?? false) ...[
+        const SizedBox(height: 8),
+        for (final p in dest!.permits) Padding(padding: const EdgeInsets.only(bottom: 8), child: WarnBox(p)),
       ],
       const SizedBox(height: 12),
       SectionCard(
@@ -345,6 +455,7 @@ class _PlanScreenState extends State<PlanScreen> {
   // ---- Step 2 -------------------------------------------------------------
   Widget _spots() {
     final d = dest!;
+    final app = context.watch<AppState>();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('${d.name} · ${d.tagline}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
       Text('Best season: ${d.bestSeason}', style: const TextStyle(color: Brand.muted)),
@@ -352,26 +463,37 @@ class _PlanScreenState extends State<PlanScreen> {
       for (final s in d.spots)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: SelectableCard(
-            selected: spotIds.contains(s.id),
-            onTap: () => setState(() => spotIds.contains(s.id) ? spotIds.remove(s.id) : spotIds.add(s.id)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-                Pill(s.feeLabel, color: s.fee == null ? Brand.teal : Brand.coral),
+          child: Stack(children: [
+            SelectableCard(
+              selected: spotIds.contains(s.id),
+              onTap: () => setState(() => spotIds.contains(s.id) ? spotIds.remove(s.id) : spotIds.add(s.id)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+                  Pill(s.feeLabel, color: s.fee == null ? Brand.teal : Brand.coral),
+                ]),
+                const SizedBox(height: 4),
+                Text(s.blurb, style: const TextStyle(color: Brand.muted)),
+                if (s.groundRule != null) ...[
+                  const SizedBox(height: 6),
+                  Text('ℹ️ ${s.groundRule}', style: const TextStyle(fontSize: 13)),
+                ],
+                if (spotIds.contains(s.id)) ...[
+                  const SizedBox(height: 6),
+                  Text('Stop #${spotIds.indexOf(s.id) + 1}', style: const TextStyle(color: Brand.coral, fontWeight: FontWeight.w800)),
+                ],
               ]),
-              const SizedBox(height: 4),
-              Text(s.blurb, style: const TextStyle(color: Brand.muted)),
-              if (s.groundRule != null) ...[
-                const SizedBox(height: 6),
-                Text('ℹ️ ${s.groundRule}', style: const TextStyle(fontSize: 13)),
-              ],
-              if (spotIds.contains(s.id)) ...[
-                const SizedBox(height: 6),
-                Text('Stop #${spotIds.indexOf(s.id) + 1}', style: const TextStyle(color: Brand.coral, fontWeight: FontWeight.w800)),
-              ],
-            ]),
-          ),
+            ),
+            Positioned(
+              right: 8,
+              top: 8,
+              child: IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => app.toggleSpotWishlist(s.id),
+                icon: Icon(app.isSpotSaved(s.id) ? Icons.favorite : Icons.favorite_border, color: Brand.coral, size: 20),
+              ),
+            ),
+          ]),
         ),
       if (d.permits.isNotEmpty) ...[
         const SizedBox(height: 4),
@@ -383,39 +505,117 @@ class _PlanScreenState extends State<PlanScreen> {
   // ---- Step 3 -------------------------------------------------------------
   Widget _stays() {
     final d = dest!;
+    final app = context.watch<AppState>();
     final sel = spotIds.toSet();
-    final ranked = [...d.stays]..sort((a, b) {
-        final ca = a.covers.intersection(sel).length;
-        final cb = b.covers.intersection(sel).length;
-        if (ca != cb) return cb.compareTo(ca);
-        return a.pricePerNight.compareTo(b.pricePerNight);
-      });
+    final gigs = Community.volunteersFor(d.name);
+    var ranked = [...d.stays];
+    if (stayTypeFilter != null) ranked = ranked.where((s) => s.type == stayTypeFilter).toList();
+    if (freeCancelOnly) ranked = ranked.where((s) => s.freeCancellation).toList();
+    ranked.sort((a, b) {
+      final ca = a.covers.intersection(sel).length;
+      final cb = b.covers.intersection(sel).length;
+      if (ca != cb) return cb.compareTo(ca);
+      return a.pricePerNight.compareTo(b.pricePerNight);
+    });
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Pick one base for the whole trip', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
-      const Text('Ranked by how many of your spots are close, then cheapest first.', style: TextStyle(color: Brand.muted)),
+      const Text('Hostelbird / Booking.com–style filters: type, free cancel, vibes. Or pick a Bro Impact skill-for-stay.',
+          style: TextStyle(color: Brand.muted)),
       const SizedBox(height: 12),
-      for (final s in ranked)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: SelectableCard(
-            selected: stayId == s.id,
-            onTap: () => setState(() => stayId = s.id),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              Text(s.area, style: const TextStyle(color: Brand.muted)),
-              const SizedBox(height: 6),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                Pill('${rupees(s.pricePerNight)}/night', color: Brand.coral),
-                Pill('★ ${s.rating}', color: Brand.ink),
-                Pill('Covers ${s.covers.intersection(sel).length}/${sel.length} spots'),
+      SizedBox(
+        height: 40,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilterChip(label: const Text('All types'), selected: stayTypeFilter == null, onSelected: (_) => setState(() => stayTypeFilter = null)),
+          ),
+          for (final t in StayType.values)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilterChip(
+                label: Text('${t.emoji} ${t.label}'),
+                selected: stayTypeFilter == t,
+                onSelected: (_) => setState(() => stayTypeFilter = stayTypeFilter == t ? null : t),
+              ),
+            ),
+          FilterChip(
+            label: const Text('Free cancellation'),
+            selected: freeCancelOnly,
+            onSelected: (v) => setState(() => freeCancelOnly = v),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      if (gigs.isNotEmpty) ...[
+        const Text('Bro Impact (skill for stay)', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+        const SizedBox(height: 8),
+        for (final g in gigs)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SelectableCard(
+              selected: volunteerGigId == g.id,
+              onTap: () => setState(() {
+                volunteerGigId = g.id;
+                stayId = null;
+              }),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(g.host, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                Text('${g.skill} · ${g.durationLabel}', style: const TextStyle(color: Brand.muted)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  Pill(g.saveHint, color: Brand.teal),
+                  if (g.mealsCovered) const Pill('Meals'),
+                  if (g.femaleCohort) const Pill('Female cohort', color: Brand.coral),
+                ]),
               ]),
+            ),
+          ),
+        const SizedBox(height: 8),
+        const Text('Or book a paid stay', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+        const SizedBox(height: 8),
+      ],
+      if (ranked.isEmpty)
+        const SectionCard(child: Text('No stays match these filters — clear filters or open Booking.com / Hostelbird links below.'))
+      else
+        for (final s in ranked)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Stack(children: [
+              SelectableCard(
+                selected: stayId == s.id && volunteerGigId == null,
+                onTap: () => setState(() {
+                  stayId = s.id;
+                  volunteerGigId = null;
+                }),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${s.type.emoji} ${s.name}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  Text(s.area, style: const TextStyle(color: Brand.muted)),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    Pill('${rupees(s.pricePerNight)}/night', color: Brand.coral),
+                    Pill('★ ${s.rating} (${s.reviewCount})', color: Brand.ink),
+                    Pill('Covers ${s.covers.intersection(sel).length}/${sel.length} spots'),
+                    if (s.freeCancellation) const Pill('Free cancellation', color: Brand.teal),
+                    for (final v in s.vibes) Pill(v),
+                    for (final a in s.amenities.take(3)) Pill(a),
+                  ]),
+                ]),
+              ),
+              Positioned(
+                right: 8,
+                top: 8,
+                child: IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => app.toggleStayWishlist(s.id),
+                  icon: Icon(app.isStaySaved(s.id) ? Icons.favorite : Icons.favorite_border, color: Brand.coral, size: 20),
+                ),
+              ),
             ]),
           ),
-        ),
       OutlinedButton.icon(
         onPressed: () => DeepLinks.open(context, DeepLinks.hotels(d.name, range!.start, range!.end)),
         icon: const Icon(Icons.search),
-        label: Text('Search more stays in ${d.name}'),
+        label: Text('Search more on Google Hotels / Booking-style results in ${d.name}'),
       ),
     ]);
   }

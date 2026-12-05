@@ -40,6 +40,17 @@ class Spot {
   String get feeLabel => fee == null ? 'Free Entry' : '₹$fee';
 }
 
+enum StayType {
+  hostel('Hostel', '🛏️'),
+  homestay('Homestay', '🏡'),
+  lodge('Lodge / guesthouse', '🔑'),
+  resort('Resort / hotel', '🏨');
+
+  final String label;
+  final String emoji;
+  const StayType(this.label, this.emoji);
+}
+
 class Stay {
   final String id;
   final String name;
@@ -47,7 +58,74 @@ class Stay {
   final int pricePerNight;
   final double rating;
   final Set<String> covers; // spot ids this stay is a good base for
-  const Stay(this.id, this.name, this.area, this.pricePerNight, this.rating, this.covers);
+  final StayType type;
+  final List<String> amenities;
+  final bool freeCancellation;
+  final int reviewCount;
+  final List<String> vibes; // solo-friendly, female-safe, party, quiet
+  const Stay(
+    this.id,
+    this.name,
+    this.area,
+    this.pricePerNight,
+    this.rating,
+    this.covers, {
+    this.type = StayType.lodge,
+    this.amenities = const [],
+    this.freeCancellation = false,
+    this.reviewCount = 0,
+    this.vibes = const [],
+  });
+}
+
+/// Demo travel companion (Travel Buddy–style, offline).
+class BroBuddy {
+  final String id;
+  final String name;
+  final String fromCity;
+  final String goingTo;
+  final List<String> interests;
+  final String vibe;
+  final bool verified;
+  final String windowLabel;
+  final bool femaleFriendly;
+  const BroBuddy({
+    required this.id,
+    required this.name,
+    required this.fromCity,
+    required this.goingTo,
+    required this.interests,
+    required this.vibe,
+    required this.verified,
+    required this.windowLabel,
+    this.femaleFriendly = false,
+  });
+}
+
+/// Skill-for-stay gig (Volunteer Yatra–style, offline).
+class VolunteerGig {
+  final String id;
+  final String destination;
+  final String host;
+  final String skill;
+  final String durationLabel;
+  final bool stayCovered;
+  final bool mealsCovered;
+  final bool femaleCohort;
+  final String blurb;
+  final String saveHint;
+  const VolunteerGig({
+    required this.id,
+    required this.destination,
+    required this.host,
+    required this.skill,
+    required this.durationLabel,
+    required this.stayCovered,
+    required this.mealsCovered,
+    required this.femaleCohort,
+    required this.blurb,
+    required this.saveHint,
+  });
 }
 
 class FoodPick {
@@ -67,6 +145,15 @@ class Rental {
   const Rental(this.name, this.type, this.rating, this.reviews, this.daily);
 }
 
+enum TripScope {
+  india('India', '🇮🇳'),
+  international('International', '🌏');
+
+  final String label;
+  final String emoji;
+  const TripScope(this.label, this.emoji);
+}
+
 class Destination {
   final City city;
   final String tagline;
@@ -78,6 +165,8 @@ class Destination {
   final List<String> permits;
   final List<String> packing;
   final String localTransit;
+  final TripScope scope;
+  final String country;
   const Destination({
     required this.city,
     required this.tagline,
@@ -89,8 +178,51 @@ class Destination {
     required this.permits,
     required this.packing,
     required this.localTransit,
+    this.scope = TripScope.india,
+    this.country = 'India',
   });
   String get name => city.name;
+  bool get isInternational => scope == TripScope.international;
+}
+
+/// Public "stranger trip" board post — share a URL so anyone can request a seat.
+class OpenTripPost {
+  final String id;
+  final String code; // short join code used in tripbro.app/join/<code>
+  final String hostName;
+  final String from;
+  final String to;
+  final DateTime start;
+  final DateTime end;
+  final int seatsLeft;
+  final int budgetPerPerson;
+  final TripScope scope;
+  final String pace; // chill | balanced | packed
+  final bool womenPreferred;
+  final bool verifiedHost;
+  final String blurb;
+  final List<String> vibes;
+
+  const OpenTripPost({
+    required this.id,
+    required this.code,
+    required this.hostName,
+    required this.from,
+    required this.to,
+    required this.start,
+    required this.end,
+    required this.seatsLeft,
+    required this.budgetPerPerson,
+    required this.scope,
+    required this.pace,
+    required this.womenPreferred,
+    required this.verifiedHost,
+    required this.blurb,
+    required this.vibes,
+  });
+
+  String get shareUrl => 'https://tripbro.app/join/$code';
+  String get title => '$from → $to';
 }
 
 /// A trip as saved on the device.
@@ -108,6 +240,13 @@ class TripPlan {
   bool confirmed;
   bool alreadyBooked; // user marked tickets booked
   String? pnr;
+  int? budgetCap; // max total estimate the group wants (₹)
+  String? volunteerGigId; // Bro Impact skill-for-stay
+  bool lookingForBuddies;
+  TripScope scope;
+  bool openToStrangers; // publish as Open Trip with share URL
+  String? joinCode;
+  int openSeats;
   DateTime createdAt;
 
   TripPlan({
@@ -124,9 +263,18 @@ class TripPlan {
     this.confirmed = false,
     this.alreadyBooked = false,
     this.pnr,
+    this.budgetCap,
+    this.volunteerGigId,
+    this.lookingForBuddies = false,
+    this.scope = TripScope.india,
+    this.openToStrangers = false,
+    this.joinCode,
+    this.openSeats = 0,
     DateTime? createdAt,
   })  : spotIds = spotIds ?? [],
         createdAt = createdAt ?? DateTime.now();
+
+  String? get shareUrl => joinCode == null ? null : 'https://tripbro.app/join/$joinCode';
 
   int get days => end.difference(start).inDays + 1;
   int get nights => max(1, days - 1);
@@ -156,6 +304,13 @@ class TripPlan {
         'confirmed': confirmed,
         'alreadyBooked': alreadyBooked,
         'pnr': pnr,
+        'budgetCap': budgetCap,
+        'volunteerGigId': volunteerGigId,
+        'lookingForBuddies': lookingForBuddies,
+        'scope': scope.name,
+        'openToStrangers': openToStrangers,
+        'joinCode': joinCode,
+        'openSeats': openSeats,
         'createdAt': createdAt.toIso8601String(),
       };
 
@@ -173,6 +328,13 @@ class TripPlan {
         confirmed: (j['confirmed'] as bool?) ?? false,
         alreadyBooked: (j['alreadyBooked'] as bool?) ?? false,
         pnr: j['pnr'] as String?,
+        budgetCap: j['budgetCap'] as int?,
+        volunteerGigId: j['volunteerGigId'] as String?,
+        lookingForBuddies: (j['lookingForBuddies'] as bool?) ?? false,
+        scope: TripScope.values.firstWhere((s) => s.name == j['scope'], orElse: () => TripScope.india),
+        openToStrangers: (j['openToStrangers'] as bool?) ?? false,
+        joinCode: j['joinCode'] as String?,
+        openSeats: (j['openSeats'] as int?) ?? 0,
         createdAt: DateTime.parse(j['createdAt'] as String),
       );
 }
@@ -184,6 +346,9 @@ class UserProfile {
   String emergencyPhone;
   String language;
   bool signedIn;
+  String travelStyle; // solo | duo | group
+  List<String> interests;
+  bool openToBuddies;
   UserProfile({
     this.name = '',
     this.phone = '',
@@ -191,7 +356,10 @@ class UserProfile {
     this.emergencyPhone = '',
     this.language = 'English',
     this.signedIn = false,
-  });
+    this.travelStyle = 'solo',
+    List<String>? interests,
+    this.openToBuddies = true,
+  }) : interests = interests ?? [];
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -200,6 +368,9 @@ class UserProfile {
         'emergencyPhone': emergencyPhone,
         'language': language,
         'signedIn': signedIn,
+        'travelStyle': travelStyle,
+        'interests': interests,
+        'openToBuddies': openToBuddies,
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
@@ -209,5 +380,8 @@ class UserProfile {
         emergencyPhone: (j['emergencyPhone'] as String?) ?? '',
         language: (j['language'] as String?) ?? 'English',
         signedIn: (j['signedIn'] as bool?) ?? false,
+        travelStyle: (j['travelStyle'] as String?) ?? 'solo',
+        interests: ((j['interests'] as List?) ?? const []).cast<String>(),
+        openToBuddies: (j['openToBuddies'] as bool?) ?? true,
       );
 }

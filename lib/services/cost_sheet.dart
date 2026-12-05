@@ -54,9 +54,10 @@ class CostSheet {
     }
     final transit = (oneWay * 2 * (shared ? 1 : g)).round();
 
-    // Stay: one room per two people.
+    // Stay: one room per two people. Bro Impact volunteer gigs cover lodging.
     var stay = 0;
-    if (dest != null && plan.stayId != null) {
+    final volunteerCoversStay = plan.volunteerGigId != null;
+    if (!volunteerCoversStay && dest != null && plan.stayId != null) {
       final s = dest.stays.where((x) => x.id == plan.stayId);
       if (s.isNotEmpty) stay = s.first.pricePerNight * plan.nights * (g / 2).ceil();
     }

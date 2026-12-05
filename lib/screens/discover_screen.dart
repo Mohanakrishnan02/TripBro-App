@@ -1,0 +1,506 @@
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../core/theme.dart';
+import '../data/catalog.dart';
+import '../data/community.dart';
+import '../models/models.dart';
+import '../services/deep_links.dart';
+import '../state/app_state.dart';
+import '../widgets/common.dart';
+
+/// Bro Circle · Bro Impact · Saved — community features inspired by
+/// Travel Buddy, Volunteer Yatra, Hostelbird, Airbnb wishlists.
+class DiscoverScreen extends StatefulWidget {
+  const DiscoverScreen({super.key});
+
+  @override
+  State<DiscoverScreen> createState() => _DiscoverScreenState();
+}
+
+class _DiscoverScreenState extends State<DiscoverScreen> {
+  String tab = 'open';
+  String? filterDest;
+  TripScope? filterScope;
+  final joinField = TextEditingController();
+
+  @override
+  void dispose() {
+    joinField.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final destNames = Catalog.destinations.map((d) => d.name).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Discover')),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'open', label: Text('Open trips'), icon: Icon(Icons.link)),
+                ButtonSegment(value: 'circle', label: Text('Circle'), icon: Icon(Icons.groups_outlined)),
+                ButtonSegment(value: 'impact', label: Text('Impact'), icon: Icon(Icons.volunteer_activism_outlined)),
+                ButtonSegment(value: 'saved', label: Text('Saved'), icon: Icon(Icons.favorite_outline)),
+              ],
+              selected: {tab},
+              onSelectionChanged: (s) => setState(() => tab = s.first),
+              showSelectedIcon: false,
+            ),
+          ),
+        ),
+        if (tab != 'saved')
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: const Text('All places'),
+                    selected: filterDest == null && filterScope == null,
+                    onSelected: (_) => setState(() {
+                      filterDest = null;
+                      filterScope = null;
+                    }),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: const Text('🇮🇳 India'),
+                    selected: filterScope == TripScope.india && filterDest == null,
+                    onSelected: (_) => setState(() {
+                      filterScope = TripScope.india;
+                      filterDest = null;
+                    }),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: const Text('🌏 International'),
+                    selected: filterScope == TripScope.international && filterDest == null,
+                    onSelected: (_) => setState(() {
+                      filterScope = TripScope.international;
+                      filterDest = null;
+                    }),
+                  ),
+                ),
+                for (final d in destNames)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(d),
+                      selected: filterDest == d,
+                      onSelected: (_) => setState(() {
+                        filterDest = d;
+                        filterScope = Catalog.destinationByName(d)?.scope;
+                      }),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: switch (tab) {
+            'open' => _openTrips(app),
+            'circle' => _circle(app),
+            'impact' => _impact(app),
+            _ => _saved(app),
+          },
+        ),
+      ]),
+    );
+  }
+
+  Widget _openTrips(AppState app) {
+    final list = Community.openTripsFor(destination: filterDest, scope: filterScope);
+    final myOpen = app.trips.where((t) => t.openToStrangers && t.joinCode != null).toList();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Stranger trips · join by URL', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+        const SizedBox(height: 4),
+        const Text('Post or paste a TripBro join link (JoinMyTrip / Worldoh style). Hosts approve seats — never send money to strangers.',
+            style: TextStyle(color: Brand.muted)),
+        const SizedBox(height: 12),
+        SectionCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Have a join URL or code?', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: joinField,
+              decoration: const InputDecoration(
+                labelText: 'tripbro.app/join/CODE or CODE',
+                hintText: 'e.g. https://tripbro.app/join/OOTY4',
+              ),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: () async {
+                final code = DeepLinks.parseJoinCode(joinField.text);
+                if (code == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Paste a valid join URL or code')));
+                  return;
+                }
+                final post = Community.openTripByCode(code);
+                if (post == null) {
+                  // Still record interest for user-published codes
+                  await app.requestJoin(code);
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Requested seat on $code. Host sees it when TripBro API is live.')),
+                  );
+                  return;
+                }
+                await app.requestJoin(post.code);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Requested ${post.title}. Host ${post.hostName} can approve when chat is live.')),
+                );
+              },
+              child: const Text('Request a seat'),
+            ),
+          ]),
+        ),
+        if (myOpen.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const Text('Your published links', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+          const SizedBox(height: 8),
+          for (final t in myOpen)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SectionCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(t.title, style: const TextStyle(fontWeight: FontWeight.w900)),
+                  Text(t.shareUrl ?? '', style: const TextStyle(color: Brand.teal, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => DeepLinks.open(
+                      context,
+                      DeepLinks.whatsapp(
+                        'Open stranger trip ${t.title} — ${t.openSeats} seats left.\nJoin: ${t.shareUrl}\nPlanned with TripBro.',
+                      ),
+                    ),
+                    icon: const Icon(Icons.ios_share),
+                    label: const Text('Share join URL'),
+                  ),
+                ]),
+              ),
+            ),
+        ],
+        const SizedBox(height: 16),
+        const Text('Open seats right now', style: TextStyle(fontWeight: FontWeight.w800, color: Brand.ink)),
+        const SizedBox(height: 8),
+        if (list.isEmpty)
+          const SectionCard(child: Text('No open trips for this filter — post one from Plan with “Open as stranger trip”.'))
+        else
+          for (final t in list) ...[
+            _openCard(app, t),
+            const SizedBox(height: 10),
+          ],
+      ],
+    );
+  }
+
+  Widget _openCard(AppState app, OpenTripPost t) {
+    final requested = app.hasRequestedJoin(t.code);
+    final df = DateFormat('d MMM');
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text('${t.scope.emoji} ${t.title}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Brand.ink)),
+          ),
+          if (t.verifiedHost) const Icon(Icons.verified, size: 18, color: Brand.teal),
+        ]),
+        Text('Host ${t.hostName} · ${t.seatsLeft} seats · ~${rupees(t.budgetPerPerson)}/person · ${t.pace}',
+            style: const TextStyle(color: Brand.muted)),
+        const SizedBox(height: 6),
+        Text(t.blurb, style: const TextStyle(height: 1.35)),
+        const SizedBox(height: 8),
+        SelectableText(t.shareUrl, style: const TextStyle(color: Brand.teal, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final v in t.vibes) Pill(v),
+          if (t.womenPreferred) const Pill('Women preferred', color: Brand.coral),
+          Pill('${df.format(t.start)} – ${df.format(t.end)}'),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: FilledButton(
+              onPressed: requested
+                  ? null
+                  : () async {
+                      await app.requestJoin(t.code);
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Requested seat on ${t.code}')));
+                    },
+              child: Text(requested ? 'Requested ✓' : 'Request seat'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: () => DeepLinks.open(
+              context,
+              DeepLinks.whatsapp('Join my TripBro stranger trip ${t.title}: ${t.shareUrl}'),
+            ),
+            child: const Text('Share URL'),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _circle(AppState app) {
+    final list = Community.buddiesFor(filterDest);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Travellers going your way', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+        const SizedBox(height: 4),
+        const Text('Travel Buddy–style matching, offline demo. Wave to save interest — real chat needs the TripBro API.',
+            style: TextStyle(color: Brand.muted)),
+        const SizedBox(height: 8),
+        const WarnBox('Safety first: meet in public, never send money to a stranger, and use 112 if anything feels off.',
+            icon: Icons.shield_outlined, color: Brand.teal),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('I\'m open to travel buddies', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(app.profile.openToBuddies ? 'Others can see you\'re looking for company' : 'Hidden from Bro Circle'),
+          value: app.profile.openToBuddies,
+          activeThumbColor: Brand.coral,
+          onChanged: (v) {
+            app.profile.openToBuddies = v;
+            app.saveProfile(app.profile);
+          },
+        ),
+        const SizedBox(height: 8),
+        if (list.isEmpty)
+          const SectionCard(child: Text('No buddies for this destination yet — try All India or another city.'))
+        else
+          for (final b in list) ...[
+            _buddyCard(app, b),
+            const SizedBox(height: 10),
+          ],
+      ],
+    );
+  }
+
+  Widget _buddyCard(AppState app, BroBuddy b) {
+    final waved = app.hasWaved(b.id);
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          CircleAvatar(
+            backgroundColor: Brand.ink,
+            child: Text(b.name.isEmpty ? '?' : b.name[0], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text(b.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                if (b.verified) ...[
+                  const SizedBox(width: 6),
+                  const Icon(Icons.verified, size: 16, color: Brand.teal),
+                ],
+              ]),
+              Text('${b.fromCity} → ${b.goingTo} · ${b.windowLabel}', style: const TextStyle(color: Brand.muted)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Text(b.vibe, style: const TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final i in b.interests) Pill(i),
+          if (b.femaleFriendly) const Pill('Female travellers around', color: Brand.coral),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: FilledButton.tonal(
+              onPressed: waved
+                  ? null
+                  : () async {
+                      await app.waveBuddy(b.id);
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Waved at ${b.name}. When the API is live, they\'ll get a ping.')),
+                      );
+                    },
+              child: Text(waved ? 'Waved ✓' : 'Wave hello'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: () => DeepLinks.open(
+              context,
+              DeepLinks.whatsapp(
+                'Hey ${b.name}! Saw you on TripBro Bro Circle heading to ${b.goingTo} (${b.windowLabel}). Want to compare plans?',
+              ),
+            ),
+            child: const Text('Share invite'),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _impact(AppState app) {
+    final list = Community.volunteersFor(filterDest);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Bro Impact — skill for stay', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+        const SizedBox(height: 4),
+        const Text('Volunteer Yatra–style: trade a skill for lodging (and often meals). Listings are demo seeds until hosts go live.',
+            style: TextStyle(color: Brand.muted)),
+        const SizedBox(height: 12),
+        if (list.isEmpty)
+          const SectionCard(child: Text('No gigs here yet — try another destination.'))
+        else
+          for (final g in list) ...[
+            _gigCard(app, g),
+            const SizedBox(height: 10),
+          ],
+      ],
+    );
+  }
+
+  Widget _gigCard(AppState app, VolunteerGig g) {
+    final saved = app.isVolunteerSaved(g.id);
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(g.host, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Brand.ink))),
+          IconButton(
+            onPressed: () => app.toggleVolunteerWishlist(g.id),
+            icon: Icon(saved ? Icons.favorite : Icons.favorite_border, color: Brand.coral),
+          ),
+        ]),
+        Text('${g.destination} · ${g.durationLabel}', style: const TextStyle(color: Brand.muted)),
+        const SizedBox(height: 8),
+        Text(g.blurb, style: const TextStyle(height: 1.35)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          Pill(g.skill, color: Brand.ink),
+          if (g.stayCovered) const Pill('Stay covered'),
+          if (g.mealsCovered) const Pill('Meals covered'),
+          if (g.femaleCohort) const Pill('Female cohort dates', color: Brand.coral),
+          Pill(g.saveHint, color: Brand.teal),
+        ]),
+        const SizedBox(height: 10),
+        FilledButton(
+          onPressed: () {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Saved interest in ${g.host}. Attach it from Plan → Stay when you build a ${g.destination} trip.')),
+            );
+            app.toggleVolunteerWishlist(g.id);
+          },
+          child: const Text('I\'m interested'),
+        ),
+      ]),
+    );
+  }
+
+  Widget _saved(AppState app) {
+    final stays = <Stay>[];
+    for (final d in Catalog.destinations) {
+      for (final s in d.stays) {
+        if (app.isStaySaved(s.id)) stays.add(s);
+      }
+    }
+    final spots = <(String, Spot)>[];
+    for (final d in Catalog.destinations) {
+      for (final s in d.spots) {
+        if (app.isSpotSaved(s.id)) spots.add((d.name, s));
+      }
+    }
+    final gigs = Community.volunteers.where((g) => app.isVolunteerSaved(g.id)).toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Wishlist', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Brand.ink)),
+        const SizedBox(height: 4),
+        const Text('Airbnb / Booking.com–style saves — compare stays, spots and impact gigs offline.', style: TextStyle(color: Brand.muted)),
+        const SizedBox(height: 16),
+        Text('Stays (${stays.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        if (stays.isEmpty)
+          const Text('Heart a stay in Plan → Stay to save it here.', style: TextStyle(color: Brand.muted))
+        else
+          for (final s in stays)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SectionCard(
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(s.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text('${s.type.emoji} ${s.type.label} · ${s.area} · ${rupees(s.pricePerNight)}/night',
+                          style: const TextStyle(color: Brand.muted)),
+                    ]),
+                  ),
+                  IconButton(onPressed: () => app.toggleStayWishlist(s.id), icon: const Icon(Icons.favorite, color: Brand.coral)),
+                ]),
+              ),
+            ),
+        const SizedBox(height: 12),
+        Text('Spots (${spots.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        if (spots.isEmpty)
+          const Text('Heart a spot in Plan → Spots to save it.', style: TextStyle(color: Brand.muted))
+        else
+          for (final pair in spots)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SectionCard(
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(pair.$2.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text('${pair.$1} · ${pair.$2.feeLabel}', style: const TextStyle(color: Brand.muted)),
+                    ]),
+                  ),
+                  IconButton(onPressed: () => app.toggleSpotWishlist(pair.$2.id), icon: const Icon(Icons.favorite, color: Brand.coral)),
+                ]),
+              ),
+            ),
+        const SizedBox(height: 12),
+        Text('Impact gigs (${gigs.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        if (gigs.isEmpty)
+          const Text('Save a Bro Impact gig to revisit it.', style: TextStyle(color: Brand.muted))
+        else
+          for (final g in gigs)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SectionCard(
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(g.host, style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text('${g.destination} · ${g.skill}', style: const TextStyle(color: Brand.muted)),
+                    ]),
+                  ),
+                  IconButton(onPressed: () => app.toggleVolunteerWishlist(g.id), icon: const Icon(Icons.favorite, color: Brand.coral)),
+                ]),
+              ),
+            ),
+      ],
+    );
+  }
+}

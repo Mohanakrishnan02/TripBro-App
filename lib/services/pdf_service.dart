@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../data/catalog.dart';
 import '../models/models.dart';
+import '../data/community.dart';
 import 'cost_sheet.dart';
 import 'india_intel.dart';
 import 'itinerary.dart';
@@ -28,6 +29,7 @@ class PdfService {
     final spots = dest?.spots.where((s) => trip.spotIds.contains(s.id)).toList() ?? [];
     final stay = dest?.stays.where((s) => s.id == trip.stayId).firstOrNull;
     final rental = dest?.rentals.where((r) => r.name == trip.rentalName).firstOrNull;
+    final gig = Community.volunteers.where((g) => g.id == trip.volunteerGigId).firstOrNull;
     final trainNote = IndiaIntel.trainWindowNote(trip);
     final days = Itinerary.of(trip);
     final dayFmt = DateFormat('EEE, d MMM');
@@ -62,7 +64,12 @@ class PdfService {
           if (spots.isEmpty) b('No spots selected'),
           for (final s in spots) b('${s.name} (${s.feeLabel})${s.groundRule != null ? ' - ${s.groundRule}' : ''}'),
           h('Stay'),
-          b(stay == null ? 'Not selected' : '${stay.name}, ${stay.area} - Rs ${stay.pricePerNight}/night'),
+          if (gig != null)
+            b('Bro Impact: ${gig.host} (${gig.skill}) - stay covered')
+          else
+            b(stay == null ? 'Not selected' : '${stay.name}, ${stay.area} - Rs ${stay.pricePerNight}/night'),
+          if (trip.budgetCap != null) b('Budget cap: Rs ${trip.budgetCap}'),
+          if (trip.lookingForBuddies) b('Open to Bro Circle travel buddies'),
           h('Food'),
           if (dest != null) for (final f in dest.food) b('${f.meal}: ${f.name} - ${f.where} (~Rs ${f.approxCost})'),
           h('Getting around'),

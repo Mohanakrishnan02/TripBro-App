@@ -6,6 +6,8 @@ import '../services/deep_links.dart';
 import '../services/india_intel.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import 'bro_bot_screen.dart';
+import 'whatsapp_hub_screen.dart';
 
 class MeScreen extends StatelessWidget {
   const MeScreen({super.key});
@@ -28,6 +30,29 @@ class MeScreen extends StatelessWidget {
               ]),
             ),
             IconButton(onPressed: () => _editProfile(context), icon: const Icon(Icons.edit_outlined)),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        const Text('Assist & Sync', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Brand.ink)),
+        const SizedBox(height: 8),
+        SectionCard(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            ListTile(
+              leading: CircleAvatar(backgroundColor: Brand.coral.withValues(alpha: 0.15), child: const Icon(Icons.smart_toy_outlined, color: Brand.coral)),
+              title: const Text('BroBot AI chat', style: TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text('Synced answers from your ${app.trips.length} trips · ${app.chat.length} messages saved'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BroBotScreen())),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: CircleAvatar(backgroundColor: Brand.teal.withValues(alpha: 0.15), child: const Icon(Icons.chat, color: Brand.teal)),
+              title: const Text('WhatsApp Sync', style: TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: const Text('Bro Share, day plan, join URLs & SOS from live app data'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WhatsAppHubScreen())),
+            ),
           ]),
         ),
         const SizedBox(height: 16),
@@ -109,7 +134,10 @@ class MeScreen extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 24),
-        const Center(child: Wordmark(size: 22)),
+        const Center(child: BrandMark(size: 56)),
+        const SizedBox(height: 8),
+        const Center(child: Wordmark(size: 22, showEyebrow: true)),
+        const SizedBox(height: 4),
         const Center(child: Text(Brand.tagline, style: TextStyle(color: Brand.muted, fontSize: 12))),
       ]),
     );

@@ -50,6 +50,16 @@ class DeepLinks {
     return Uri.parse('https://wa.me/$p?text=${Uri.encodeComponent(text)}');
   }
 
+  /// Public stranger-trip join link (posted on WhatsApp / Instagram / forums).
+  static Uri tripJoin(String code) => Uri.parse('https://tripbro.app/join/${code.toUpperCase()}');
+
+  static String? parseJoinCode(String raw) {
+    final fromUrl = RegExp(r'join/([A-Za-z0-9]+)', caseSensitive: false).firstMatch(raw);
+    if (fromUrl != null) return fromUrl.group(1)!.toUpperCase();
+    final cleaned = raw.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    return cleaned.isEmpty ? null : cleaned;
+  }
+
   static Future<void> open(BuildContext context, Uri uri) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
